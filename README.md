@@ -2,7 +2,7 @@
 
 A static web app for working through 30 guitar songs in order. Plain HTML, CSS and JavaScript, with no build step.
 
-**Stage 1 of 3:** songs 1-9, with the Path and Song screens. Drills, the Today session and offline install are still to come.
+**Stage 2 of 3:** songs 1-9, with the Path, Song and Drill screens. The Today session, offline install and songs 10-30 are still to come.
 
 ## Run it
 

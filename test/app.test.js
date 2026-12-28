@@ -167,4 +167,82 @@ test('a chord box opens large and closes', async () => {
   await page.waitForSelector('dialog', { state: 'detached' });
 });
 
+test('a full drill: lead-in, 60 seconds, score, best, pass, undo', async () => {
+  // Own page with a fake clock, so a minute takes no time.
+  const p = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  p.on('pageerror', (e) => errors.push(e.message));
+  await p.clock.install();
+  const drill = async (count) => {
+    await p.clock.runFor(5000);
+    assert.equal(await p.textContent('.cue'), 'Go');
+    await p.clock.runFor(59000);
+    assert.equal(await p.textContent('.clock'), '1');
+    await p.clock.runFor(1100);
+    await p.fill('#count', String(count));
+    await p.click('button:text-is("Save")');
+  };
+  await p.goto(`${base}#/song/8/drill/Em/F`);
+  assert.deepEqual(await p.$$eval('.pair figure', (els) => els.map((e) => e.dataset.chord)), ['Em', 'F']);
+  assert.equal(await p.getAttribute('text=Drill it with Fmaj7', 'href'), '#/song/8/drill/Em/Fmaj7');
+  await p.check('.switch input');
+  await p.click('.start');
+  assert.equal(await p.textContent('.clock'), '5');
+  await drill(35);
+  assert.equal(await p.textContent('.clock'), '35');
+  await p.click('text=Go again');
+  await drill(60);
+  assert.equal(await p.textContent('.cue'), 'Passed!');
+  assert.match(await p.textContent('.best'), /Best 60.*Passed/);
+  assert.match(await p.textContent('.history'), /Up 25/);
+  assert.equal(await p.$$eval('.trend-dot', (els) => els.length), 2);
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await p.click('text=Delete this score');
+  assert.match(await p.textContent('.best'), /Best 35$/);
+
+  // Saved, and shown against the change on the song screen.
+  await p.goto(`${base}#/song/8`);
+  await p.reload();
+  assert.match(await p.textContent('.changes a:has-text("Em ↔ F")'), /35/);
+
+  // Stopping, or leaving mid-drill, saves nothing.
+  await p.goto(`${base}#/song/8/drill/F/C`);
+  await p.click('.start');
+  await p.clock.runFor(20000);
+  await p.click('button:text-is("Stop")');
+  assert.ok(await p.isVisible('.start'));
+  await p.click('.start');
+  await p.goto(`${base}#/song/8`);
+  await p.clock.runFor(70000);
+  assert.equal(await p.isVisible('#count'), false);
+  assert.deepEqual(Object.keys(await p.evaluate(() => JSON.parse(localStorage['guitar-practice']).scores)), ['Em|F']);
+  await p.close();
+});
+
+test('every change link opens a drill that fits the screen while running', async () => {
+  const links = new Set();
+  for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9]) {
+    await page.goto(`${base}#/song/${n}`);
+    await page.waitForSelector(`h1:has-text("${n}. ")`);
+    (await page.$$eval('.changes a', (els) => els.map((e) => e.getAttribute('href')))).forEach((l) => links.add(l));
+  }
+  assert.ok(links.size > 30);
+  for (const link of links) {
+    await page.goto(base + link);
+    await page.waitForSelector(`.back[href="${link.split('/drill')[0]}"]`);
+    assert.equal(await page.$$eval('.pair svg', (els) => els.length), 2, link);
+  }
+  for (const [width, height] of [[390, 844], [844, 390], [360, 640]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto(`${base}#/`);
+    await page.goto(`${base}#/song/8/drill/F/C`);
+    await page.click('.start');
+    await page.waitForSelector('.clock');
+    await page.evaluate(() => scrollTo(0, 0));
+    const [w, clock] = await page.evaluate(() => [document.documentElement.scrollWidth, document.querySelector('.clock').getBoundingClientRect().bottom]);
+    assert.ok(w <= width && clock <= height, `${width}x${height}: width ${w}, clock ends ${clock}`);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForFunction(() => globalThis.held === 1);
+});
+
 test('nothing failed to load and nothing threw', () => assert.deepEqual(errors, []));

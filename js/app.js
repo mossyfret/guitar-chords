@@ -1,4 +1,7 @@
 import { drawChord } from './chords.js';
+import { h } from './dom.js';
+import { drillLink, drillPairs, drillScreen, stopDrill } from './drill.js';
+import { bestOf, isPassed, scoresFor, slowestPair } from './scores.js';
 import { STATUSES, isReady, newChords, nextSong } from './songs.js';
 import { keepAwake } from './wake.js';
 import { load, parseProgress, save } from './store.js';
@@ -14,16 +17,6 @@ let songs;
 let chords;
 let progress = load();
 const statusOf = (n) => progress.songs[n] ?? 'new';
-
-function h(tag, props = {}, ...children) {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(props)) {
-    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
-    else if (v !== undefined && v !== false) el.setAttribute(k, v === true ? '' : v);
-  }
-  el.append(...children.flat().filter((c) => c !== undefined && c !== false));
-  return el;
-}
 
 /* Path */
 
@@ -100,6 +93,7 @@ function songScreen(song) {
     const card = chordCard(name, fresh.includes(name) ? 'New' : undefined);
     return name === 'F' ? [card, chordCard('Fmaj7', 'Easier than F')] : [card];
   });
+  const slowest = slowestPair(progress, song.changes);
   const prev = songs.find((s) => s.number === song.number - 1);
   const next = songs.find((s) => s.number === song.number + 1);
   return [
@@ -110,13 +104,13 @@ function songScreen(song) {
       song.capo > 0 && h('p', { class: 'capo' }, `Capo ${song.capo}`)),
     h('section', {},
       h('h2', {}, 'Changes in this song'),
-      h('ul', { class: 'changes' }, song.changes.map(([a, b]) => h('li', {}, `${a} ↔ ${b}`)))),
+      h('ul', { class: 'changes' }, song.changes.map((pair) => changeLink(song, pair)))),
     h('section', { class: 'grid', 'aria-label': 'Chords' }, cards),
+    h('a', { class: 'primary', href: drillLink(song, slowest) }, `Drill ${slowest.join(' ↔ ')}`),
     howToRead(),
     strumming(song),
     song.note && h('p', { class: 'note' },
       song.verified === 'simplified' && h('strong', {}, 'Simplified. '), song.note),
-    h('button', { class: 'wide', disabled: true }, 'Timed drill: coming in stage 2'),
     statusPicker(song),
     h('details', {},
       h('summary', {}, 'Where these chords come from'),
@@ -164,6 +158,26 @@ function strumming(song) {
     h('p', { class: 'muted' }, STRUM_BASIS[song.strumBasis]));
 }
 
+function changeLink(song, pair) {
+  const scores = scoresFor(progress, ...pair);
+  return h('li', {}, h('a', { href: drillLink(song, pair) }, pair.join(' ↔ '),
+    scores.length > 0 && h('span', { class: isPassed(scores) ? 'passed' : 'muted' },
+      `${isPassed(scores) ? '✓ ' : ''}${bestOf(scores)}`)));
+}
+
+function drillFor(song, names) {
+  const wanted = names.map(decodeURIComponent);
+  const pair = drillPairs(song).find((p) => p.every((c, i) => c === wanted[i]));
+  return pair && drillScreen({
+    song, pair, progress, save: () => save(progress),
+    chordBox: (name) => {
+      const box = h('div', { class: 'box' });
+      drawChord(box, chords[name]);
+      return h('figure', { 'data-chord': name }, h('figcaption', {}, name), box);
+    },
+  });
+}
+
 function chordCard(name, flag) {
   const box = h('div', { class: 'box' });
   drawChord(box, chords[name], flag === 'New' ? '#ffc233' : '#ffffff');
@@ -196,9 +210,11 @@ function statusPicker(song) {
 
 function render() {
   document.querySelector('dialog')?.close();
-  const number = Number(location.hash.match(/^#\/song\/(\d+)$/)?.[1]);
-  const song = songs.find((s) => s.number === number && isReady(s));
-  app.replaceChildren(...(song ? songScreen(song) : pathScreen()).filter(Boolean));
+  stopDrill();
+  const [, number, first, second] = location.hash.match(/^#\/song\/(\d+)(?:\/drill\/([^/]+)\/([^/]+))?$/) ?? [];
+  const song = songs.find((s) => s.number === Number(number) && isReady(s));
+  const drill = song && first && drillFor(song, [first, second]);
+  app.replaceChildren(...(drill ? [drill] : song ? songScreen(song) : pathScreen()).filter(Boolean));
   keepAwake(Boolean(song));
   document.title = song ? `${song.title} · Chord practice` : 'Chord practice';
 }

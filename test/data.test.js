@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 import { toSvguitar } from '../js/chords.js';
 import { newChords, nextSong, isReady } from '../js/songs.js';
 import { parseProgress } from '../js/store.js';
+import { addScore, bestOf, isPassed, removeLastScore, scoresFor, slowestPair } from '../js/scores.js';
+import { clickTimes } from '../js/sound.js';
 
 const read = (p) => JSON.parse(readFileSync(new URL(p, import.meta.url)));
 const songs = read('../data/songs.json');
@@ -106,9 +108,44 @@ test('next song is the first one not done', () => {
 
 test('import rejects anything that is not a progress file', () => {
   const good = { app: 'guitar-practice', version: 1, songs: { 1: 'done' } };
-  assert.deepEqual(parseProgress(JSON.stringify(good)), good);
+  assert.deepEqual(parseProgress(JSON.stringify(good)), { ...good, scores: {} }, 'stage 1 backups still load');
+  const scored = { ...good, scores: { 'D|G': [{ at: '2026-12-28T10:00:00.000Z', count: 41 }] }, metronome: { on: true, bpm: 60 } };
+  assert.deepEqual(parseProgress(JSON.stringify(scored)), scored);
+  for (const bad of [{ scores: { 'D|G': [] } }, { scores: { 'D|G': [{ at: 'x', count: 4 }] } },
+    { scores: { 'D|G': [{ at: '2026-12-28', count: 999 }] } }, { metronome: { on: true, bpm: 500 } }]) {
+    assert.throws(() => parseProgress(JSON.stringify({ ...good, ...bad })), JSON.stringify(bad));
+  }
   for (const bad of ['', '[]', 'null', '{"app":"guitar-practice","version":1,"songs":{"1":"nope"}}',
     '{"app":"guitar-practice","version":1,"songs":null}', '{"app":"other","version":1,"songs":{}}']) {
     assert.throws(() => parseProgress(bad), bad);
   }
+});
+
+test('scores: shared by pair, best, pass mark, undo', () => {
+  const p = { songs: {} };
+  assert.deepEqual([bestOf(scoresFor(p, 'G', 'D')), isPassed(scoresFor(p, 'G', 'D'))], [null, false]);
+  addScore(p, 'G', 'D', 59);
+  assert.equal(isPassed(scoresFor(p, 'D', 'G')), false);
+  addScore(p, 'D', 'G', 60);
+  addScore(p, 'G', 'D', 40);
+  assert.deepEqual([bestOf(scoresFor(p, 'G', 'D')), isPassed(scoresFor(p, 'G', 'D'))], [60, true]);
+  removeLastScore(p, 'G', 'D');
+  assert.deepEqual(scoresFor(p, 'G', 'D').map((s) => s.count), [59, 60]);
+});
+
+test('slowest change: untested first, then lowest best', () => {
+  const p = { songs: {} };
+  const pairs = [['A', 'E'], ['E', 'D'], ['D', 'A']];
+  assert.deepEqual(slowestPair(p, pairs), ['A', 'E']);
+  addScore(p, 'A', 'E', 10);
+  assert.deepEqual(slowestPair(p, pairs), ['E', 'D']);
+  addScore(p, 'E', 'D', 30);
+  addScore(p, 'D', 'A', 5);
+  assert.deepEqual(slowestPair(p, pairs), ['D', 'A']);
+});
+
+test('metronome clicks land on the beat', () => {
+  assert.equal(clickTimes(60, 60).length, 60);
+  assert.deepEqual(clickTimes(120, 2), [0, 0.5, 1, 1.5]);
+  assert.equal(clickTimes(40, 60).length, 40);
 });
