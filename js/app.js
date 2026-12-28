@@ -1,11 +1,13 @@
-import { drawChord } from './chords.js';
+import { drawChord, label } from './chords.js';
 import { h } from './dom.js';
 import { drillLink, drillPairs, drillScreen, stopDrill } from './drill.js';
 import { IN_A_ROW, bestOf, faceFor, isCleared, isComplete, scoresFor, streakOf, weakestPair } from './scores.js';
 import { isOpen, isReady, newChords, nextSong, songCleared, songComplete } from './songs.js';
-import { strumGuide } from './strum.js';
+import { goOffline } from './offline.js';
+import { isSixEight, strumGuide } from './strum.js';
+import { nextStep, planFor, playScreen, stopPlay, todayScreen } from './today.js';
 import { keepAwake } from './wake.js';
-import { load, parseProgress, save } from './store.js';
+import { load, parseProgress, save, unsaved } from './store.js';
 
 const app = document.querySelector('#app');
 const getJson = async (path) => {
@@ -18,12 +20,34 @@ let songs;
 let chords;
 let progress = load();
 
+const NAG_AFTER = 20; // ratings since the last backup
+
+function tabs(current) {
+  return h('nav', { class: 'tabs', 'aria-label': 'Screens' }, [['#/today', 'Today'], ['#/', 'Path']].map(([href, text]) =>
+    h('a', { href, 'aria-current': text === current ? 'page' : undefined }, text)));
+}
+
+function nag() {
+  const count = unsaved(progress);
+  return count >= NAG_AFTER && h('div', { class: 'note nag' },
+    h('p', {}, h('strong', {}, 'Back up your progress. '), `${count} ratings exist only on this phone.`),
+    h('button', { onclick: exportProgress }, 'Export now'));
+}
+
+// What to set up before playing.
+const setUp = (song) => [
+  song.tuning === 'Drop D' && h('p', { class: 'capo' }, 'Retune: low E string down to D'),
+  song.capo > 0 && h('p', { class: 'capo' }, `Capo ${song.capo}`),
+].filter(Boolean);
+
 /* Path */
 
 function pathScreen() {
   const next = nextSong(progress, songs);
   const done = songs.filter((s) => songComplete(progress, s)).length;
   return [
+    tabs('Path'),
+    nag(),
     h('header', {},
       h('h1', {}, 'Path'),
       h('p', { class: 'muted' }, `${done} of ${songs.length} songs complete`)),
@@ -47,7 +71,7 @@ function pathRow(song, isNext) {
     h('span', { class: 'num' }, String(song.number)),
     h('span', { class: 'name' },
       h('strong', {}, song.title),
-      h('span', { class: 'muted' }, song.artist)),
+      h('span', { class: 'muted' }, song.artist, song.style === 'fingerpicking' && ' · fingerpicking')),
     h('span', { class: `status ${kind}` }, text),
   ];
   const cls = `row${isNext ? ' next' : ''}`;
@@ -77,7 +101,7 @@ function backup() {
   });
   return h('section', { class: 'backup' },
     h('h2', {}, 'Backup'),
-    h('p', { class: 'muted' }, 'Clearing browser data deletes your progress. Export a copy now and then.'),
+    h('p', { class: 'muted' }, 'Clearing browser data deletes your progress. Export a copy to keep it safe.'),
     h('div', { class: 'buttons' },
       h('button', { onclick: exportProgress }, 'Export'),
       h('button', { onclick: () => file.click() }, 'Import')),
@@ -85,19 +109,17 @@ function backup() {
 }
 
 function exportProgress() {
+  progress.exportedAt = new Date().toISOString();
   const url = URL.createObjectURL(new Blob([JSON.stringify(progress, null, 2)], { type: 'application/json' }));
   h('a', { href: url, download: `guitar-progress-${new Date().toISOString().slice(0, 10)}.json` }).click();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
+  save(progress);
+  render();
 }
 
 /* Song */
 
 function songScreen(song) {
-  const fresh = newChords(songs, song.number);
-  const cards = song.chords.flatMap((name) => {
-    const card = chordCard(name, fresh.includes(name) ? 'New' : undefined);
-    return name === 'F' ? [card, chordCard('Fmaj7', 'Easier than F')] : [card];
-  });
   const weakest = weakestPair(progress, song.changes);
   const prev = songs.find((s) => s.number === song.number - 1);
   const next = songs.find((s) => s.number === song.number + 1);
@@ -105,14 +127,14 @@ function songScreen(song) {
     h('header', {},
       h('a', { class: 'back', href: '#/' }, '‹ Path'),
       h('h1', {}, `${song.number}. ${song.title}`),
-      h('p', { class: 'muted' }, song.artist),
-      song.capo > 0 && h('p', { class: 'capo' }, `Capo ${song.capo}`)),
+      h('p', { class: 'muted' }, song.artist, song.style === 'fingerpicking' && ' · fingerpicking'),
+      setUp(song)),
     h('section', {},
       h('h2', {}, 'Changes in this song'),
       h('ul', { class: 'changes' }, song.changes.map((pair) => changeLink(song, pair))),
       h('p', { class: 'muted goal' }, goalText(song))),
-    h('section', { class: 'grid', 'aria-label': 'Chords' }, cards),
-    h('a', { class: 'primary', href: drillLink(song, weakest) }, `Drill ${weakest.join(' ↔ ')}`),
+    h('section', { class: 'grid', 'aria-label': 'Chords' }, songCards(song)),
+    h('a', { class: 'primary', href: drillLink(song, weakest) }, `Drill ${weakest.map(label).join(' ↔ ')}`),
     howToRead(),
     strumming(song),
     song.note && h('p', { class: 'note' },
@@ -126,6 +148,15 @@ function songScreen(song) {
       prev && h('a', { href: `#/song/${prev.number}` }, `‹ ${prev.title}`),
       next && isOpen(progress, songs, next) && h('a', { href: `#/song/${next.number}` }, `${next.title} ›`)),
   ];
+}
+
+function songCards(song) {
+  const fresh = newChords(songs, song.number);
+  const known = new Set(songs.filter((s) => s.number < song.number).flatMap((s) => s.chords.map(label)));
+  return song.chords.flatMap((name) => {
+    const card = chordCard(name, !fresh.includes(name) ? undefined : known.has(label(name)) ? 'New shape' : 'New');
+    return name === 'F' ? [card, chordCard('Fmaj7', 'Easier than F')] : [card];
+  });
 }
 
 function howToRead() {
@@ -152,14 +183,15 @@ const STRUM_BASIS = {
 function strumming(song) {
   return h('section', {},
     h('h2', {}, 'Strumming'),
+    song.style === 'fingerpicking' && h('p', { class: 'muted' }, 'The record is fingerpicked. Strum it until the changes are solid.'),
     strumGuide(song.strum),
     h('p', { class: 'muted' }, STRUM_BASIS[song.strumBasis]),
-    h('p', {}, 'Song speed: ', h('strong', {}, `about ${song.bpm} bpm`)));
+    h('p', {}, 'Song speed: ', h('strong', {}, `about ${song.bpm} bpm`), isSixEight(song.strum) && ', with three strums to a beat'));
 }
 
 function changeLink(song, pair) {
   const scores = scoresFor(progress, ...pair);
-  return h('li', {}, h('a', { href: drillLink(song, pair) }, pair.join(' ↔ '),
+  return h('li', {}, h('a', { href: drillLink(song, pair) }, pair.map(label).join(' ↔ '),
     scores.length > 0 && (() => {
       const best = faceFor(bestOf(scores));
       const stars = isComplete(scores) ? IN_A_ROW : streakOf(scores);
@@ -181,11 +213,18 @@ function goalText(song) {
   return `${cleared} of ${total} changes at 😎 or better.${isReady(following) ? ` Get them all to unlock ${following.title}.` : ''}`;
 }
 
-function drillFor(song, names) {
+function drillFor(song, names, inSession) {
   const wanted = names.map(decodeURIComponent);
   const pair = drillPairs(song).find((p) => p.every((c, i) => c === wanted[i]));
   return pair && drillScreen({
-    song, pair, progress, save: () => save(progress),
+    song, pair, progress, save: () => save(progress), extras: setUp(song),
+    back: inSession ? { href: '#/today', text: 'Today' } : { href: `#/song/${song.number}`, text: song.title },
+    following: () => {
+      if (inSession) return { ...nextStep(progress, planFor(progress, songs)), main: true };
+      const next = weakestPair(progress, song.changes);
+      return next.every((c) => pair.includes(c)) ? null
+        : { href: drillLink(song, next), text: `Next: ${next.map(label).join(' ↔ ')}` };
+    },
     unlocked: () => {
       const next = nextSong(progress, songs);
       return songCleared(progress, song) && next?.number > song.number ? next : null;
@@ -194,23 +233,24 @@ function drillFor(song, names) {
     chordBox: (name) => {
       const box = h('div', { class: 'box' });
       drawChord(box, chords[name]);
-      return h('figure', { 'data-chord': name }, h('figcaption', {}, name), box);
+      return h('figure', { 'data-chord': name }, h('figcaption', {}, label(name)), box);
     },
   });
 }
 
 function chordCard(name, flag) {
   const box = h('div', { class: 'box' });
-  drawChord(box, chords[name], flag === 'New' ? '#ffc233' : '#ffffff');
-  return h('button', { class: `card${flag === 'New' ? ' fresh' : ''}`, 'data-chord': name, onclick: () => enlarge(name) },
-    h('span', { class: 'chord-name' }, name, flag && h('span', { class: 'flag' }, flag)),
+  const fresh = flag?.startsWith('New');
+  drawChord(box, chords[name], fresh ? '#ffc233' : '#ffffff');
+  return h('button', { class: `card${fresh ? ' fresh' : ''}`, 'data-chord': name, onclick: () => enlarge(name) },
+    h('span', { class: 'chord-name' }, label(name), flag && h('span', { class: 'flag' }, flag)),
     box);
 }
 
 function enlarge(name) {
   const box = h('div', { class: 'box' });
   const dialog = h('dialog', { onclick: () => dialog.close(), onclose: () => dialog.remove() },
-    h('h2', {}, name), box, h('button', { class: 'wide' }, 'Close'));
+    h('h2', {}, label(name)), box, h('button', { class: 'wide' }, 'Close'));
   document.body.append(dialog);
   drawChord(box, chords[name]);
   dialog.showModal();
@@ -221,18 +261,35 @@ function enlarge(name) {
 function render() {
   document.querySelector('dialog')?.close();
   stopDrill();
-  const [, number, first, second] = location.hash.match(/^#\/song\/(\d+)(?:\/drill\/([^/]+)\/([^/]+))?$/) ?? [];
+  stopPlay();
+  const session = location.hash.match(/^#\/today(\/play)?$/);
+  if (session) return renderToday(Boolean(session[1]));
+  const [, number, first, second, inSession] = location.hash
+    .match(/^#\/song\/(\d+)(?:\/drill\/([^/]+)\/([^/]+?)(\/today)?)?$/) ?? [];
   const song = songs.find((s) => s.number === Number(number) && isOpen(progress, songs, s));
-  const drill = song && first && drillFor(song, [first, second]);
+  const drill = song && first && drillFor(song, [first, second], Boolean(inSession));
   app.replaceChildren(...(drill ? [drill] : song ? songScreen(song) : pathScreen()).filter(Boolean));
   keepAwake(Boolean(song));
   document.title = song ? `${song.title} · Chord practice` : 'Chord practice';
+}
+
+function renderToday(playing) {
+  const plan = planFor(progress, songs);
+  save(progress);
+  const song = songs.find((s) => s.number === plan.song);
+  app.replaceChildren(...(playing
+    ? playScreen({ song, plan, save: () => save(progress), chordBoxes: songCards(song), extras: setUp(song) })
+    : [tabs('Today'), nag(), ...todayScreen({ progress, songs, plan })]).filter(Boolean));
+  keepAwake(playing);
+  document.title = 'Today · Chord practice';
 }
 
 try {
   [songs, chords] = await Promise.all([getJson('data/songs.json'), getJson('data/chords.json')]);
   render();
   addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
+  navigator.storage?.persist?.(); // asks the browser not to clear progress when space is short
+  goOffline();
 } catch (err) {
   app.replaceChildren(h('p', { class: 'note' }, `Couldn’t load the app. ${err.message}`));
 }

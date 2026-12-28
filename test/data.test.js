@@ -1,11 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { toSvguitar } from '../js/chords.js';
+import { label, toSvguitar } from '../js/chords.js';
 import { isOpen, isReady, newChords, nextSong, songCleared, songComplete } from '../js/songs.js';
 import { parseProgress } from '../js/store.js';
 import { addScore, bestOf, isComplete, ratingFromCount, removeLastScore, scoresFor, streakOf, weakestPair } from '../js/scores.js';
 import { clickTimes, position } from '../js/sound.js';
+import { buildSw } from '../scripts/build-sw.js';
+import { localDate, nextStep, planFor, steps } from '../js/today.js';
+import { unsaved } from '../js/store.js';
 import { noteValue, strumWords } from '../js/strum.js';
 
 const read = (p) => JSON.parse(readFileSync(new URL(p, import.meta.url)));
@@ -14,22 +17,23 @@ const chords = read('../data/chords.json');
 const db = read('../vendor/chords-db.guitar.json');
 
 const OPEN = [40, 45, 50, 55, 59, 64]; // E A D G B e, as MIDI notes
-const pitch = (string, fret, baseFret) => OPEN[string] + (fret ? fret + baseFret - 1 : 0);
-const pitches = ({ frets, baseFret }) =>
-  frets.flatMap((f, i) => (f < 0 ? [] : [pitch(i, f, baseFret)]));
+const pitch = (string, fret, baseFret, tuning) => OPEN[string] + (fret ? fret + baseFret - 1 : 0)
+  - (string === 0 && tuning?.[0] === 'D' ? 2 : 0);
+const pitches = ({ frets, baseFret, tuning }) =>
+  frets.flatMap((f, i) => (f < 0 ? [] : [pitch(i, f, baseFret, tuning)]));
 
 // Rebuild the sounding notes from svguitar's input alone.
-function soundOf({ fingers, barres, position }) {
+function soundOf({ fingers, barres, position }, tuning) {
   const at = new Map();
   for (const b of barres) for (let s = b.toString; s <= b.fromString; s++) at.set(s, b.fret);
   for (const [s, f] of fingers) at.set(s, f);
   return [...at].filter(([, f]) => f !== 'x').sort((a, b) => b[0] - a[0])
-    .map(([s, f]) => pitch(6 - s, f, position));
+    .map(([s, f]) => pitch(6 - s, f, position, tuning));
 }
 
 test('conversion keeps the notes chords-db publishes, for every shape we take from it', () => {
   for (const [name, c] of Object.entries(chords)) {
-    assert.deepEqual(soundOf(toSvguitar(c)), pitches(c), name);
+    assert.deepEqual(soundOf(toSvguitar(c), c.tuning), pitches(c), name);
     const m = c.source.match(/^chords-db: (\S+) (\S+) #(\d+)$/);
     if (!m) continue;
     const p = db.chords[m[1]].find((x) => x.suffix === m[2]).positions[m[3]];
@@ -54,13 +58,19 @@ test('baseFret above 1 converts correctly (chords-db shapes up the neck)', () =>
 
 test('every chord contains exactly the notes its name says, with the right bass', () => {
   const NOTE = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
-  const TONES = { '': [0, 4, 7], m: [0, 3, 7], 7: [0, 4, 7, 10], maj7: [0, 4, 7, 11] };
+  const TONES = { '': [0, 4, 7], m: [0, 3, 7], 7: [0, 4, 7, 10], maj7: [0, 4, 7, 11],
+    5: [0, 7], m7: [0, 3, 7, 10], sus2: [0, 2, 7], sus4: [0, 5, 7], '7sus4': [0, 5, 7, 10], add9: [0, 2, 4, 7] };
   const note = (n) => (NOTE[n[0]] + (n[1] === '#' ? 1 : 0)) % 12;
   const uniq = (a) => [...new Set(a)].sort((x, y) => x - y);
-  for (const [name, c] of Object.entries(chords)) {
+  for (const [key, c] of Object.entries(chords)) {
+    const name = label(key);
     const [, root, quality, bass] = name.match(/^([A-G]#?)([^/]*)(?:\/(.+))?$/);
     const want = [...TONES[quality].map((t) => (note(root) + t) % 12), ...(bass ? [note(bass)] : [])];
-    assert.deepEqual(uniq(pitches(c).map((p) => p % 12)), uniq(want), name);
+    // These two shapes leave out the fifth, as many guitar sevenths do.
+    const fifthless = { C7: 7, 'Dmaj7 (drop D)': 9 };
+    const got = uniq(pitches(c).map((p) => p % 12));
+    assert.deepEqual(got, uniq(want).filter((n) => n !== fifthless[key]), key);
+    if (!bass) assert.equal(pitches(c)[0] % 12, key === 'B7' ? note('B') : note(root), `${key} root`);
     if (bass) assert.equal(pitches(c)[0] % 12, note(bass), `${name} bass`);
   }
 });
@@ -84,8 +94,8 @@ test('30 songs in order, and every ready song has drawable chords, sources and r
     assert.ok(['yes', 'simplified', 'no'].includes(s.verified), s.title);
     if (!isReady(s)) continue;
     assert.ok(s.source.length, s.title);
-    assert.ok(s.bpm >= 40 && s.bpm <= 140, `${s.title}: bpm`);
-    assert.match(s.strum, /^([D-][DU-]){4}$/, `${s.title}: strum`);
+    assert.ok(s.bpm >= 40 && s.bpm <= 160, `${s.title}: bpm`);
+    assert.match(s.strum, /^(([D-][DU-]){4}|D{6})$/, `${s.title}: strum`);
     assert.ok(['chart', 'order', 'starter'].includes(s.strumBasis), s.title);
     if (s.verified === 'simplified') assert.ok(s.note, s.title);
     s.chords.forEach((c) => assert.ok(chords[c], `${s.title}: ${c}`));
@@ -99,7 +109,36 @@ test('30 songs in order, and every ready song has drawable chords, sources and r
 
 test('new chords come from song order', () => {
   assert.deepEqual(songs.filter(isReady).map((s) => newChords(songs, s.number)),
-    [['A', 'E', 'D'], ['G', 'Em'], ['C'], [], [], [], ['Am'], ['F'], []]);
+    [['A', 'E', 'D'],
+      ['G', 'Em'],
+      ['C'],
+      [],
+      [],
+      [],
+      ['Am'],
+      ['F'],
+      [],
+      ['Cadd9'],
+      [],
+      ['Dm'],
+      [],
+      ['B7', 'A7'],
+      ['Asus4'],
+      ['Em7 (planted)', 'G (planted)', 'Dsus4 (planted)', 'A7sus4 (planted)', 'Cadd9 (planted)'],
+      ['Dmaj7', 'Em7'],
+      ['Bm'],
+      ['D7', 'G7', 'C7'],
+      ['F#'],
+      ['Cmaj7'],
+      [],
+      ['F#m'],
+      ['Dmaj7 (drop D)', 'Bsus2 (drop D)', 'Gsus2 (drop D)', 'B5 (drop D)', 'G5 (drop D)', 'D5 (drop D)', 'A5 (drop D)'],
+      ['E7'],
+      [],
+      [],
+      ['G/B', 'Am7', 'D/F#'],
+      ['D7/F#'],
+      ['Asus2', 'Dm7']]);
 });
 
 const rate = (progress, pairs, ...ratings) => pairs.forEach((p) => ratings.forEach((r) => addScore(progress, ...p, r)));
@@ -201,9 +240,77 @@ test('switch timing: one bar per chord when strumming, one beat in the speed tes
   assert.deepEqual(at(8, 4), [0, 0, 4]);
   assert.deepEqual([0, 1, 2, 3].map((t) => position(t, 60, 1).chord), [0, 1, 0, 1]);
   // Every click lands on its own beat, whatever the tempo.
-  for (let bpm = 40; bpm <= 140; bpm += 5) {
+  for (let bpm = 40; bpm <= 160; bpm += 5) {
     clickTimes(bpm, 60).forEach((t, i) => assert.equal(position(t, bpm, 4).slot, (i * 2) % 8, `${bpm} bpm, click ${i}`));
   }
+});
+
+test('6/8 songs count six strums in two beats', () => {
+  const at = (t) => { const p = position(t, 60, 2, 3, 6); return [p.chord, p.slot]; };
+  assert.deepEqual([0, 0.34, 1, 1.7, 2, 3].map(at), [[0, 0], [0, 1], [0, 3], [0, 5], [1, 0], [1, 3]]);
+  assert.match(noteValue('DDDDDD'), /6\/8/);
+});
+
+test('Wonderwall keeps two fingers planted', () => {
+  for (const c of songs[15].chords) {
+    assert.deepEqual([chords[c].frets.slice(4), chords[c].fingers.slice(4)], [[3, 3], [3, 4]], c);
+  }
+});
+
+test('Everlong uses only drop D shapes, and nothing else does', () => {
+  for (const s of songs) {
+    const dropped = s.chords.filter((c) => chords[c].tuning);
+    assert.equal(dropped.length, s.tuning === 'Drop D' ? s.chords.length : 0, s.title);
+  }
+  assert.equal(songs[23].tuning, 'Drop D');
+});
+
+test('today: a fixed plan of eight drills and a song', () => {
+  const now = new Date();
+  const p = { songs: {} };
+  const first = planFor(p, songs, now);
+  assert.deepEqual([first.song, first.weak.length, first.fresh.length, first.hasNew], [1, 4, 4, true]);
+  rate(p, songs[0].changes, 4);
+  rate(p, songs[1].changes, 2);
+  assert.equal(planFor(p, songs, now), first, 'rating must not reshuffle it');
+  assert.equal(steps(p, first).filter((s) => s.done).length, 3);
+  // Next day: song 2 is current, so its change is the new chord block and the rest are weakest first.
+  addScore(p, 'E', 'D', 1);
+  const next = planFor(p, songs, new Date(now.getTime() + 864e5));
+  assert.notEqual(next.date, localDate(now));
+  assert.deepEqual([next.song, next.fresh[0].pair], [2, ['G', 'Em']]);
+  assert.deepEqual(new Set(next.weak.map((x) => x.pair.join())), new Set(['A,E', 'E,D', 'D,A']));
+  next.at = '2026-01-01T00:00:00.000Z';
+  next.weak.concat(next.fresh).forEach((x) => rate(p, [x.pair], 3));
+  assert.equal(nextStep(p, next).href, '#/today/play');
+  next.played = true;
+  assert.equal(nextStep(p, next).href, '#/today');
+});
+
+test('today: works at every point on the path, and replaces a broken plan', () => {
+  const p = { songs: {} };
+  for (const s of songs) {
+    p.today = { date: localDate(), at: 'x', weak: [null] };
+    const plan = planFor(p, songs);
+    // Songs that share every change with earlier ones are already complete.
+    assert.equal(plan.song, songs.find((x) => !songComplete(p, x))?.number ?? 30);
+    rate(p, s.changes, 5, 5, 5);
+  }
+  delete p.today;
+  assert.equal(planFor(p, songs).song, 30);
+});
+
+test('backup reminder counts ratings since the last export', () => {
+  const p = { songs: {} };
+  addScore(p, 'A', 'E', 4, '2026-12-01T10:00:00.000Z');
+  addScore(p, 'A', 'D', 4, '2026-12-03T10:00:00.000Z');
+  assert.equal(unsaved(p), 2);
+  p.exportedAt = '2026-12-02T10:00:00.000Z';
+  assert.equal(unsaved(p), 1);
+});
+
+test('sw.js is up to date (npm run build:sw)', () => {
+  assert.equal(readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), buildSw());
 });
 
 test('strum patterns read as words and note values', () => {

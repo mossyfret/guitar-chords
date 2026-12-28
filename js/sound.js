@@ -1,5 +1,5 @@
 export const MIN_BPM = 40;
-export const MAX_BPM = 140;
+export const MAX_BPM = 160;
 
 // Seconds from the start of the drill at which the metronome clicks.
 export function clickTimes(bpm, seconds) {
@@ -7,13 +7,13 @@ export function clickTimes(bpm, seconds) {
   return Array.from({ length: count }, (_, i) => (i * 60) / bpm);
 }
 
-// Which chord (0 or 1) and which half-beat of the bar we are on, and how many beats until the switch.
-export function position(elapsed, bpm, beatsPerChord) {
+// Which chord (0 or 1) and which strum slot of the bar we are on, and how many beats until the switch.
+export function position(elapsed, bpm, beatsPerChord, slotsPerBeat = 2, slots = 8) {
   const beats = (elapsed * bpm) / 60 + 1e-6;
   const beat = Math.floor(beats);
   return {
     chord: Math.floor(beat / beatsPerChord) % 2,
-    slot: Math.floor(beats * 2) % 8,
+    slot: Math.floor(beats * slotsPerBeat + 1e-6) % slots,
     beatsLeft: beatsPerChord - (beat % beatsPerChord),
   };
 }

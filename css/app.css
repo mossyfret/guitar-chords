@@ -54,6 +54,21 @@ button:disabled { color: var(--muted); border-style: dashed; cursor: default; }
 .stroke { height: 3.25rem; font-size: clamp(1.75rem, 11vw, 2.75rem); line-height: 3.25rem; font-weight: 800; }
 .count { font-size: 1.25rem; font-weight: 700; }
 .off .count { color: var(--muted); font-weight: 400; }
+.strum.six { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.tabs { display: grid; grid-template-columns: 1fr 1fr; margin-bottom: 20px; border: 2px solid var(--line); border-radius: 10px; overflow: hidden; }
+.tabs a { display: grid; place-items: center; min-height: 48px; font-weight: 700; text-decoration: none; }
+.tabs [aria-current] { background: var(--text); color: #000; }
+.nag { border: 2px solid var(--accent); }
+.nag button { width: 100%; margin-top: 10px; }
+.steps { list-style: none; margin: 0; padding: 0; }
+.steps a { display: grid; grid-template-columns: 1.5rem auto 1fr; gap: 12px; align-items: center; min-height: 52px; border-bottom: 2px solid #2b2b2b; text-decoration: none; }
+.steps .muted { text-align: right; min-width: 0; overflow-wrap: anywhere; }
+.steps .done strong { color: var(--muted); font-weight: 400; }
+.steps .done .tick { color: #7be495; font-weight: 800; }
+h2 .muted { font-weight: 400; }
+.clock.small { font-size: clamp(4rem, 24vw, 7rem); }
+.play-panel .primary { width: 100%; }
+.update { position: fixed; inset: auto 12px 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; background: var(--panel); border: 2px solid var(--accent); border-radius: 10px; }
 details li { margin: 6px 0; }
 
 .picker { display: flex; margin: 28px 0; padding: 0; border: 0; }

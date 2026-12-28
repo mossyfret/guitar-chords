@@ -1,7 +1,8 @@
+import { label as short } from './chords.js';
 import { h } from './dom.js';
-import { FACES, IN_A_ROW, TOP, addScore, bestOf, faceFor, isComplete, removeLastScore, scoresFor, streakOf, swap, weakestPair } from './scores.js';
+import { FACES, IN_A_ROW, TOP, addScore, bestOf, faceFor, isComplete, removeLastScore, scoresFor, streakOf, swap } from './scores.js';
 import { MAX_BPM, MIN_BPM, playDrill, position } from './sound.js';
-import { strumGuide } from './strum.js';
+import { slotsPerBeat, strumGuide } from './strum.js';
 
 const LEAD_IN = 5;
 const SECONDS = 60;
@@ -16,15 +17,16 @@ export function drillPairs(song) {
   return song.changes.flatMap((p) => (p.includes('F') ? [p, swap(p, 'F', 'Fmaj7')] : [p]));
 }
 
-export function drillScreen({ song, pair, progress, save, chordBox, unlocked, completed }) {
+export function drillScreen({ song, pair, progress, save, chordBox, unlocked, completed, extras, back, following }) {
   const [a, b] = pair;
+  const [A, B] = pair.map(short);
   const panel = h('section', { class: 'drill-panel' });
   const boxes = pair.map((name) => chordBox(name));
   const root = h('div', { class: 'drill' },
     h('header', {},
-      h('a', { class: 'back', href: `#/song/${song.number}` }, `‹ ${song.title}`),
-      h('h1', {}, `${a} ↔ ${b}`),
-      song.capo > 0 && h('p', { class: 'capo' }, `Capo ${song.capo}`)),
+      h('a', { class: 'back', href: back.href }, `‹ ${back.text}`),
+      h('h1', {}, `${A} ↔ ${B}`),
+      extras),
     h('div', { class: 'pair' }, boxes),
     panel);
   // Lights the chord to play. Pass null to clear.
@@ -46,8 +48,8 @@ export function drillScreen({ song, pair, progress, save, chordBox, unlocked, co
       modePicker(),
       strum && strumGuide(song.strum),
       h('p', { class: 'how' }, strum
-        ? `Play the whole pattern on ${a}, then the whole pattern on ${b}, and keep swapping. The lit box shows which chord to play.`
-        : `Strum ${a} once, switch, strum ${b} once, switch back. Go as fast as you can without buzzing.`),
+        ? `Play the whole pattern on ${A}, then the whole pattern on ${B}, and keep swapping. The lit box shows which chord to play.`
+        : `Strum ${A} once, switch, strum ${B} once, switch back. Go as fast as you can without buzzing.`),
       h('button', { class: 'primary start', onclick: run }, `Start ${SECONDS} seconds`),
       h('p', { class: 'muted' }, `You get ${LEAD_IN} seconds to pick up your guitar.`),
       tempoControl(metronome, strum),
@@ -109,7 +111,8 @@ export function drillScreen({ song, pair, progress, save, chordBox, unlocked, co
   function run() {
     const strum = progress.drillMode === 'strum';
     const bpm = strum || progress.metronome.on ? progress.metronome.bpm : null;
-    const beatsPerChord = strum ? 4 : 1;
+    const perBeat = slotsPerBeat(song.strum);
+    const beatsPerChord = strum ? song.strum.length / perBeat : 1;
     const sound = playDrill({ leadIn: LEAD_IN, seconds: SECONDS, bpm, beatsPerChord });
     let startsAt = performance.now() + LEAD_IN * 1000;
     let synced = false;
@@ -141,12 +144,12 @@ export function drillScreen({ song, pair, progress, save, chordBox, unlocked, co
       set(clock, String(Math.ceil(lead ? -elapsed : SECONDS - elapsed)));
       if (lead) {
         light(0);
-        set(cue, `Start on ${a}`);
+        set(cue, `Start on ${A}`);
       } else if (bpm) {
-        const now = position(elapsed, bpm, beatsPerChord);
+        const now = position(elapsed, bpm, beatsPerChord, perBeat, song.strum.length);
         light(now.chord);
         slots.forEach((el, i) => el.classList.toggle('now', i === now.slot));
-        set(cue, strum && now.beatsLeft === 1 ? `${pair[1 - now.chord]} next` : `Play ${pair[now.chord]}`);
+        set(cue, strum && now.beatsLeft === 1 ? `${[B, A][now.chord]} next` : `Play ${[A, B][now.chord]}`);
       } else {
         light(null);
         set(cue, 'Strum once, switch');
@@ -171,8 +174,8 @@ export function drillScreen({ song, pair, progress, save, chordBox, unlocked, co
     const all = scores();
     const { rating } = all.at(-1);
     const { face, label } = faceFor(rating);
-    const next = weakestPair(progress, song.changes);
     const opened = unlocked();
+    const next = following();
     const streak = streakOf(all);
     const news = completed() ? `${song.title} is complete!`
       : isComplete(all) ? 'This change is complete.'
@@ -181,10 +184,10 @@ export function drillScreen({ song, pair, progress, save, chordBox, unlocked, co
       h('p', { class: 'big-face', role: 'status' }, face, h('span', {}, label)),
       news && h('p', { class: 'how news' }, news),
       opened && h('a', { class: 'link-button unlocked', href: `#/song/${opened.number}` }, `🔓 Unlocked: ${opened.title}`),
-      h('button', { class: 'primary', onclick: () => { stopDrill(); run(); } }, 'Go again'),
+      next?.main && h('a', { class: 'primary', href: next.href }, next.text),
+      h('button', { class: next?.main ? 'wide' : 'primary', onclick: () => { stopDrill(); run(); } }, 'Go again'),
       tempoControl(progress.metronome, progress.drillMode === 'strum'),
-      !next.every((c) => pair.includes(c)) && h('a', { class: 'link-button', href: drillLink(song, next) },
-        `Next: ${next.join(' ↔ ')}`),
+      next && !next.main && h('a', { class: 'link-button', href: next.href }, next.text),
       history(),
       h('button', {
         class: 'wide',

@@ -48,8 +48,11 @@ export function removeLastScore(progress, a, b) {
   if (!progress.scores[key].length) delete progress.scores[key];
 }
 
+export const rankOf = (progress, pair) =>
+  (isComplete(scoresFor(progress, ...pair)) ? TOP + 1 : bestEitherWay(progress, pair));
+
 // The change most worth drilling: untested ones first in song order, then the lowest best, completed ones last.
 export function weakestPair(progress, pairs) {
-  const rank = (pair) => (isComplete(scoresFor(progress, ...pair)) ? TOP + 1 : bestEitherWay(progress, pair));
+  const rank = (pair) => rankOf(progress, pair);
   return pairs.reduce((weak, pair) => (rank(pair) < rank(weak) ? pair : weak));
 }

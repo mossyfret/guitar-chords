@@ -27,6 +27,7 @@ export function parseProgress(text) {
     });
   }
   if (data.drillMode !== undefined && !['strum', 'speed'].includes(data.drillMode)) throw new Error('Bad drill mode');
+  if (data.exportedAt !== undefined && Number.isNaN(Date.parse(data.exportedAt))) throw new Error('Bad backup date');
   const m = data.metronome;
   if (m && !(typeof m.on === 'boolean' && m.bpm >= MIN_BPM && m.bpm <= MAX_BPM)) throw new Error('Bad metronome setting');
   return data;
@@ -42,5 +43,9 @@ export function load() {
     return empty();
   }
 }
+
+// Ratings that exist only on this phone.
+export const unsaved = (progress) => Object.values(progress.scores ?? {}).flat()
+  .filter((s) => !progress.exportedAt || Date.parse(s.at) > Date.parse(progress.exportedAt)).length;
 
 export const save = (progress) => localStorage.setItem(KEY, JSON.stringify(progress));

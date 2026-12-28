@@ -9,7 +9,7 @@ import { extname } from 'node:path';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const chords = JSON.parse(readFileSync(new URL('../data/chords.json', import.meta.url)));
 const songs = JSON.parse(readFileSync(new URL('../data/songs.json', import.meta.url)));
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png' };
 
 // Clears every song before this one, so it is open.
 const seed = (before) => JSON.stringify({ app: 'guitar-practice', version: 1, songs: {}, scores: Object.fromEntries(
@@ -32,7 +32,7 @@ before(async () => {
   await new Promise((r) => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}/repo/`;
   browser = await chromium.launch();
-  page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  page = await browser.newPage({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
   // Headless Chromium can't dim a screen, so count the locks instead.
   await page.addInitScript(() => {
     globalThis.held = 0;
@@ -49,7 +49,7 @@ before(async () => {
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('response', (r) => r.status() >= 400 && errors.push(`${r.status()} ${r.url()}`));
   await page.goto(base);
-  await page.evaluate((data) => { localStorage['guitar-practice'] = data; }, seed(10));
+  await page.evaluate((data) => { localStorage['guitar-practice'] = data; }, seed(31));
   await page.reload();
   await page.waitForSelector('.path');
 });
@@ -186,6 +186,63 @@ test('the screen stays awake on a song, and only there', async () => {
   await held(0);
 });
 
+test('today: drills lead one to the next, then the song', async () => {
+  const p = await browser.newPage({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+  p.setDefaultTimeout(4000);
+  p.on('pageerror', (e) => errors.push(e.message));
+  await p.clock.install();
+  await p.addInitScript(() => { delete globalThis.AudioContext; });
+  await startAt(p, 16);
+  await p.goto(`${base}#/today`);
+  assert.equal(await p.$$eval('.steps li', (els) => els.length), 9);
+  assert.match(await p.textContent('header'), /0 of 9 done/);
+  await p.click('.primary');
+  for (let i = 0; i < 8; i++) {
+    await p.click('.start');
+    await p.clock.fastForward(66000);
+    await p.click('.rating button:has-text("Cool")');
+    if (i < 7) await p.click('.primary:has-text("Next:")');
+  }
+  await p.click('.primary:has-text("play the song")');
+  await p.waitForSelector('h1:text-is("Wonderwall")');
+  assert.equal(await p.$$eval('.card', (els) => els.length), 5);
+  await p.click('.start');
+  assert.equal(await p.textContent('.clock'), '5:00');
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await p.clock.fastForward(301000);
+  await p.click('.primary:text-is("Done")');
+  await p.waitForSelector('text=Session done');
+  await p.close();
+});
+
+test('the app works offline once visited', async () => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const p = await context.newPage();
+  p.setDefaultTimeout(4000);
+  p.on('pageerror', (e) => errors.push(e.message));
+  await p.goto(base);
+  await p.evaluate(() => navigator.serviceWorker.ready);
+  await p.waitForFunction(() => navigator.serviceWorker.controller);
+  await context.setOffline(true);
+  await p.reload();
+  await p.waitForSelector('.path');
+  await p.goto(`${base}#/song/1`);
+  await p.waitForSelector('.card svg');
+  assert.equal(await p.isVisible('.update'), false);
+  const manifest = await p.evaluate(async () => (await fetch('manifest.webmanifest')).json());
+  assert.equal(manifest.display, 'standalone');
+  await context.close();
+});
+
+test('retuning and new shapes are pointed out', async () => {
+  await page.goto(`${base}#/song/24`);
+  await page.waitForSelector('text=Retune: low E string down to D');
+  assert.equal(await page.$$eval('.card:first-child svg text', (els) => els.map((e) => e.textContent).slice(-6).join('')), 'DADGBE');
+  await page.goto(`${base}#/song/16`);
+  await page.waitForSelector('.flag:text-is("New shape")');
+  assert.doesNotMatch(await page.textContent('#app'), /planted\)/);
+});
+
 test('capo shows only when needed, and changes sit above the boxes', async () => {
   await page.goto(`${base}#/song/1`);
   await page.waitForSelector('h1:has-text("Chasing Cars")');
@@ -318,12 +375,12 @@ test('the sound clock keeps real time', async () => {
 
 test('every change link opens a drill that fits the screen while running', async () => {
   const links = new Set();
-  for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9]) {
+  for (const n of songs.map((s) => s.number)) {
     await page.goto(`${base}#/song/${n}`);
     await page.waitForSelector(`h1:has-text("${n}. ")`);
     (await page.$$eval('.changes a', (els) => els.map((e) => e.getAttribute('href')))).forEach((l) => links.add(l));
   }
-  assert.ok(links.size > 30);
+  assert.ok(links.size > 150);
   for (const link of links) {
     await page.goto(base + link);
     await page.waitForSelector(`.back[href="${link.split('/drill')[0]}"]`);

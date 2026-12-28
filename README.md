@@ -2,8 +2,6 @@
 
 A static web app for working through 30 guitar songs in order. Plain HTML, CSS and JavaScript, with no build step.
 
-**Stage 2 of 3:** songs 1-9, with the Path, Song and Drill screens. The Today session, offline install and songs 10-30 are still to come.
-
 ## Run it
 
 ```
@@ -36,15 +34,17 @@ Edit `data/songs.json`:
 | `chords` | Shapes relative to the capo |
 | `changes` | Pairs of chords that follow each other in the song |
 | `verified` | `yes`, `simplified` (needs a `note`) or `no` (locked in the app) |
-| `strum` | Eight slots for 1 & 2 & 3 & 4 &: `D` down, `U` up, `-` nothing |
+| `strum` | Eight slots for 1 & 2 & 3 & 4 &: `D` down, `U` up, `-` nothing. Six slots for 6/8 |
 | `strumBasis` | `chart` (timing published), `order` (strokes published, timing estimated) or `starter` (plain beats) |
 | `bpm` | Tempo of the recording, counted to match the strumming pattern |
 | `source` | Links to the charts checked |
-| `note`, `style` | Optional |
+| `note`, `style`, `tuning` | Optional |
 
 Don't enter new chords. The app works them out from song order. Never add lyrics or copied tabs.
 
-If a chord isn't in `data/chords.json`, add it to `scripts/build-chords.js` and run `npm run build:chords`. Use `FROM_DB` for a chords-db shape or `BY_HAND` for your own. Then run `npm test`.
+If a chord isn't in `data/chords.json`, add it to `scripts/build-chords.js` and run `npm run build:chords`. Use `FROM_DB` for a chords-db shape or `BY_HAND` for your own. A name ending in brackets, such as `G (planted)`, is a song-specific shape and shows as “G”.
+
+After any change to the app or its data, run `npm run build:sw`, then `npm test`. Phones with the app installed only pick up a change when `sw.js` changes.
 
 The tests expect exactly 30 songs and list the new chords for each one, so update `test/data.test.js` when you change the list.
 
@@ -56,6 +56,14 @@ The tests expect exactly 30 songs and list the new chords for each one, so updat
 4. After a minute or two, open `https://mossyfret.github.io/guitar-chords/` on your phone.
 
 Pages serves over HTTPS, which installing to a phone requires.
+
+## Install it on Android
+
+Open the site in Chrome, then choose **⋮ > Add to Home screen > Install**. It then works without a connection. When a new version is ready, the app offers a **Reload** button.
+
+## Today
+
+A 15-minute session, fixed for the day: four drills on your weakest changes, four on the current song's new chords, then five minutes playing the song.
 
 ## Drills
 
@@ -71,7 +79,7 @@ Ratings belong to the change, so they count in every song that uses it.
 
 ## Your progress
 
-Progress stays in your phone's browser and is never uploaded. Clearing browser data deletes it, so export a copy from the Path screen now and then.
+Progress stays in your phone's browser and is never uploaded. Clearing browser data deletes it. The app reminds you to export a copy after every 20 ratings.
 
 ## Licences
 
