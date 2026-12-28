@@ -1,6 +1,6 @@
 # Chord practice
 
-A static web app for working through 34 guitar songs in order. Plain HTML, CSS and JavaScript, with no build step.
+A static web app for working through 38 guitar songs in order. Plain HTML, CSS and JavaScript, with no build step.
 
 ## Run it
 
@@ -46,7 +46,7 @@ If a chord isn't in `data/chords.json`, add it to `scripts/build-chords.js` and 
 
 After any change to the app or its data, run `npm run build:sw`, then `npm test`. Phones with the app installed only pick up a change when `sw.js` changes.
 
-The tests expect exactly 34 songs and list the new chords for each one, so update `test/data.test.js` when you change the list.
+The tests expect exactly 38 songs and list the new chords for each one, so update `test/data.test.js` when you change the list.
 
 ## Host it free on GitHub Pages
 

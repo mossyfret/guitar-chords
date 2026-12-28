@@ -49,7 +49,7 @@ before(async () => {
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('response', (r) => r.status() >= 400 && errors.push(`${r.status()} ${r.url()}`));
   await page.goto(base);
-  await page.evaluate((data) => { localStorage['guitar-practice'] = data; }, seed(35));
+  await page.evaluate((data) => { localStorage['guitar-practice'] = data; }, seed(songs.length + 1));
   await page.reload();
   await page.waitForSelector('.path');
 });
@@ -190,7 +190,7 @@ test('today: drills lead one to the next, then the song', async () => {
   const p = await browser.newPage({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
   p.setDefaultTimeout(4000);
   p.on('pageerror', (e) => errors.push(e.message));
-  await p.clock.install();
+  await p.clock.install({ time: new Date(2026, 11, 1, 12) });
   await p.addInitScript(() => { delete globalThis.AudioContext; });
   await startAt(p, 16);
   await p.goto(`${base}#/today`);

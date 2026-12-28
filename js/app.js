@@ -182,7 +182,7 @@ function strumming(song) {
     h('h2', {}, 'Strumming'),
     song.style === 'fingerpicking' && h('p', { class: 'muted' }, 'The record is fingerpicked. Strum it until the changes are solid.'),
     strumGuide(song.strum),
-    h('p', { class: 'muted' }, STRUM_BASIS[song.strumBasis]),
+    h('p', { class: 'muted' }, song.strumBasis === 'starter' && isSixEight(song.strum) ? 'A simple starter: even down strums.' : STRUM_BASIS[song.strumBasis]),
     h('p', {}, 'Song speed: ', h('strong', {}, `about ${song.bpm} bpm`), isSixEight(song.strum) && ', with three strums to a beat'));
 }
 
