@@ -35,10 +35,7 @@ function nag() {
 }
 
 // What to set up before playing.
-const setUp = (song) => [
-  song.tuning === 'Drop D' && h('p', { class: 'capo' }, 'Retune: low E string down to D'),
-  song.capo > 0 && h('p', { class: 'capo' }, `Capo ${song.capo}`),
-].filter(Boolean);
+const setUp = (song) => song.capo > 0 && h('p', { class: 'capo' }, `Capo ${song.capo}`);
 
 /* Path */
 

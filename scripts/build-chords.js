@@ -33,6 +33,9 @@ const FROM_DB = {
   'F#m': ['Fsharp', 'minor', 0],
   'G/B': ['G', '/B', 1],
   G7: ['G', '7', 0],
+  Bb: ['Bb', 'major', 0],
+  Dsus2: ['D', 'sus2', 0],
+  Gm: ['G', 'minor', 1],
 };
 
 const BY_HAND = {
@@ -52,6 +55,20 @@ const BY_HAND = {
     frets: [-1, 3, 2, 0, 0, 0], fingers: [0, 3, 2, 0, 0, 0], barres: [], baseFret: 1,
     why: 'chords-db adds a low G that beginners skip',
   },
+  Bm7: {
+    frets: [-1, 2, 0, 2, 0, 2], fingers: [0, 1, 0, 2, 0, 3], barres: [], baseFret: 1,
+    why: 'chords-db starts with a barre that has F# in the bass',
+  },
+  // Five-string barres: the A and Am shapes moved up. chords-db adds the low E string.
+  ...Object.fromEntries(Object.entries({
+    B: [[-1, 2, 4, 4, 4, 2], [0, 1, 2, 3, 4, 1], 2, 1],
+    'C (barre)': [[-1, 1, 3, 3, 3, 1], [0, 1, 2, 3, 4, 1], 1, 3],
+    Eb: [[-1, 1, 3, 3, 3, 1], [0, 1, 2, 3, 4, 1], 1, 6],
+    Cm: [[-1, 1, 3, 3, 2, 1], [0, 1, 3, 4, 2, 1], 1, 3],
+    'Dm (barre)': [[-1, 1, 3, 3, 2, 1], [0, 1, 3, 4, 2, 1], 1, 5],
+  }).map(([name, [frets, fingers, barre, baseFret]]) => [name, {
+    frets, fingers, barres: [barre], baseFret, why: 'five-string barre',
+  }])),
   // "(planted)" shapes keep the ring and little fingers on the top two strings.
   ...Object.fromEntries(Object.entries({
     Em7: [[0, 2, 2, 0, 3, 3], [0, 1, 2, 0, 3, 4]],
@@ -61,18 +78,6 @@ const BY_HAND = {
     Cadd9: [[-1, 3, 2, 0, 3, 3], [0, 2, 1, 0, 3, 4]],
   }).map(([name, [frets, fingers]]) => [`${name} (planted)`, {
     frets, fingers, barres: [], baseFret: 1, why: 'ring and little fingers stay put',
-  }])),
-  // "(drop D)" shapes need the low E string tuned down to D.
-  ...Object.fromEntries(Object.entries({
-    Dmaj7: [[0, 1, 3, 3, -1, -1], [0, 1, 3, 4, 0, 0], [], 9],
-    Bsus2: [[1, 1, 3, 3, -1, -1], [1, 1, 3, 4, 0, 0], [1], 9],
-    Gsus2: [[1, 1, 3, 3, -1, -1], [1, 1, 3, 4, 0, 0], [1], 5],
-    B5: [[1, 1, 1, -1, -1, -1], [1, 1, 1, 0, 0, 0], [1], 9],
-    A5: [[1, 1, 1, -1, -1, -1], [1, 1, 1, 0, 0, 0], [1], 7],
-    G5: [[1, 1, 1, -1, -1, -1], [1, 1, 1, 0, 0, 0], [1], 5],
-    D5: [[0, 0, 0, -1, -1, -1], [0, 0, 0, 0, 0, 0], [], 1],
-  }).map(([name, [frets, fingers, barres, baseFret]]) => [`${name} (drop D)`, {
-    frets, fingers, barres, baseFret, tuning: ['D', 'A', 'D', 'G', 'B', 'E'], why: 'drop D tuning',
   }])),
 };
 

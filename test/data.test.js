@@ -17,23 +17,22 @@ const chords = read('../data/chords.json');
 const db = read('../vendor/chords-db.guitar.json');
 
 const OPEN = [40, 45, 50, 55, 59, 64]; // E A D G B e, as MIDI notes
-const pitch = (string, fret, baseFret, tuning) => OPEN[string] + (fret ? fret + baseFret - 1 : 0)
-  - (string === 0 && tuning?.[0] === 'D' ? 2 : 0);
-const pitches = ({ frets, baseFret, tuning }) =>
-  frets.flatMap((f, i) => (f < 0 ? [] : [pitch(i, f, baseFret, tuning)]));
+const pitch = (string, fret, baseFret) => OPEN[string] + (fret ? fret + baseFret - 1 : 0);
+const pitches = ({ frets, baseFret }) =>
+  frets.flatMap((f, i) => (f < 0 ? [] : [pitch(i, f, baseFret)]));
 
 // Rebuild the sounding notes from svguitar's input alone.
-function soundOf({ fingers, barres, position }, tuning) {
+function soundOf({ fingers, barres, position }) {
   const at = new Map();
   for (const b of barres) for (let s = b.toString; s <= b.fromString; s++) at.set(s, b.fret);
   for (const [s, f] of fingers) at.set(s, f);
   return [...at].filter(([, f]) => f !== 'x').sort((a, b) => b[0] - a[0])
-    .map(([s, f]) => pitch(6 - s, f, position, tuning));
+    .map(([s, f]) => pitch(6 - s, f, position));
 }
 
 test('conversion keeps the notes chords-db publishes, for every shape we take from it', () => {
   for (const [name, c] of Object.entries(chords)) {
-    assert.deepEqual(soundOf(toSvguitar(c), c.tuning), pitches(c), name);
+    assert.deepEqual(soundOf(toSvguitar(c)), pitches(c), name);
     const m = c.source.match(/^chords-db: (\S+) (\S+) #(\d+)$/);
     if (!m) continue;
     const p = db.chords[m[1]].find((x) => x.suffix === m[2]).positions[m[3]];
@@ -59,15 +58,15 @@ test('baseFret above 1 converts correctly (chords-db shapes up the neck)', () =>
 test('every chord contains exactly the notes its name says, with the right bass', () => {
   const NOTE = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
   const TONES = { '': [0, 4, 7], m: [0, 3, 7], 7: [0, 4, 7, 10], maj7: [0, 4, 7, 11],
-    5: [0, 7], m7: [0, 3, 7, 10], sus2: [0, 2, 7], sus4: [0, 5, 7], '7sus4': [0, 5, 7, 10], add9: [0, 2, 4, 7] };
-  const note = (n) => (NOTE[n[0]] + (n[1] === '#' ? 1 : 0)) % 12;
+    m7: [0, 3, 7, 10], sus2: [0, 2, 7], sus4: [0, 5, 7], '7sus4': [0, 5, 7, 10], add9: [0, 2, 4, 7] };
+  const note = (n) => (NOTE[n[0]] + (n[1] === '#' ? 1 : n[1] === 'b' ? 11 : 0)) % 12;
   const uniq = (a) => [...new Set(a)].sort((x, y) => x - y);
   for (const [key, c] of Object.entries(chords)) {
     const name = label(key);
-    const [, root, quality, bass] = name.match(/^([A-G]#?)([^/]*)(?:\/(.+))?$/);
+    const [, root, quality, bass] = name.match(/^([A-G][#b]?)([^/]*)(?:\/(.+))?$/);
     const want = [...TONES[quality].map((t) => (note(root) + t) % 12), ...(bass ? [note(bass)] : [])];
-    // These two shapes leave out the fifth, as many guitar sevenths do.
-    const fifthless = { C7: 7, 'Dmaj7 (drop D)': 9 };
+    // The usual open C7 has no fifth, as many guitar sevenths don't.
+    const fifthless = { C7: 7 };
     const got = uniq(pitches(c).map((p) => p % 12));
     assert.deepEqual(got, uniq(want).filter((n) => n !== fifthless[key]), key);
     if (!bass) assert.equal(pitches(c)[0] % 12, key === 'B7' ? note('B') : note(root), `${key} root`);
@@ -88,8 +87,8 @@ test('fingerings are playable data: fretted strings have a finger, others do not
   }
 });
 
-test('30 songs in order, and every ready song has drawable chords, sources and real changes', () => {
-  assert.deepEqual(songs.map((s) => s.number), Array.from({ length: 30 }, (_, i) => i + 1));
+test('34 songs in order, and every ready song has drawable chords, sources and real changes', () => {
+  assert.deepEqual(songs.map((s) => s.number), Array.from({ length: 34 }, (_, i) => i + 1));
   for (const s of songs) {
     assert.ok(['yes', 'simplified', 'no'].includes(s.verified), s.title);
     if (!isReady(s)) continue;
@@ -132,13 +131,17 @@ test('new chords come from song order', () => {
       ['Cmaj7'],
       [],
       ['F#m'],
-      ['Dmaj7 (drop D)', 'Bsus2 (drop D)', 'Gsus2 (drop D)', 'B5 (drop D)', 'G5 (drop D)', 'D5 (drop D)', 'A5 (drop D)'],
+      ['Am7'],
       ['E7'],
       [],
       [],
-      ['G/B', 'Am7', 'D/F#'],
+      ['G/B', 'D/F#'],
       ['D7/F#'],
-      ['Asus2', 'Dm7']]);
+      ['Asus2', 'Dm7'],
+      ['B', 'C (barre)', 'Cm'],
+      ['Bb'],
+      ['Gm', 'Eb', 'Dm (barre)'],
+      ['Bm7', 'Dsus2']]);
 });
 
 const rate = (progress, pairs, ...ratings) => pairs.forEach((p) => ratings.forEach((r) => addScore(progress, ...p, r)));
@@ -257,14 +260,6 @@ test('Wonderwall keeps two fingers planted', () => {
   }
 });
 
-test('Everlong uses only drop D shapes, and nothing else does', () => {
-  for (const s of songs) {
-    const dropped = s.chords.filter((c) => chords[c].tuning);
-    assert.equal(dropped.length, s.tuning === 'Drop D' ? s.chords.length : 0, s.title);
-  }
-  assert.equal(songs[23].tuning, 'Drop D');
-});
-
 test('today: a fixed plan of eight drills and a song', () => {
   const now = new Date();
   const p = { songs: {} };
@@ -293,11 +288,11 @@ test('today: works at every point on the path, and replaces a broken plan', () =
     p.today = { date: localDate(), at: 'x', weak: [null] };
     const plan = planFor(p, songs);
     // Songs that share every change with earlier ones are already complete.
-    assert.equal(plan.song, songs.find((x) => !songComplete(p, x))?.number ?? 30);
+    assert.equal(plan.song, songs.find((x) => !songComplete(p, x))?.number ?? 34);
     rate(p, s.changes, 5, 5, 5);
   }
   delete p.today;
-  assert.equal(planFor(p, songs).song, 30);
+  assert.equal(planFor(p, songs).song, 34);
 });
 
 test('backup reminder counts ratings since the last export', () => {

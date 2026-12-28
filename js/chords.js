@@ -26,7 +26,7 @@ export function toSvguitar({ frets, fingers, barres = [], baseFret }) {
   return { fingers: dots, barres: bars, position: baseFret };
 }
 
-const STRINGS = ['low', 'A', 'D', 'G', 'B', 'high e'];
+const STRINGS = ['low E', 'A', 'D', 'G', 'B', 'high e'];
 
 export function describe({ frets, fingers, baseFret }) {
   return frets.map((f, i) => {
@@ -54,7 +54,6 @@ export function drawChord(el, shape, dotColour = '#ffffff') {
       fretSize: 1.3,
       fretLabelFontSize: 40,
       fontFamily: 'system-ui, sans-serif',
-      ...(shape.tuning && { tuning: shape.tuning, tuningsFontSize: 34, tuningsColor: '#ffffff' }),
     })
     .chord(toSvguitar(shape))
     .draw();

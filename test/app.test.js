@@ -49,7 +49,7 @@ before(async () => {
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('response', (r) => r.status() >= 400 && errors.push(`${r.status()} ${r.url()}`));
   await page.goto(base);
-  await page.evaluate((data) => { localStorage['guitar-practice'] = data; }, seed(31));
+  await page.evaluate((data) => { localStorage['guitar-practice'] = data; }, seed(35));
   await page.reload();
   await page.waitForSelector('.path');
 });
@@ -234,10 +234,7 @@ test('the app works offline once visited', async () => {
   await context.close();
 });
 
-test('retuning and new shapes are pointed out', async () => {
-  await page.goto(`${base}#/song/24`);
-  await page.waitForSelector('text=Retune: low E string down to D');
-  assert.equal(await page.$$eval('.card:first-child svg text', (els) => els.map((e) => e.textContent).slice(-6).join('')), 'DADGBE');
+test('new shapes are pointed out', async () => {
   await page.goto(`${base}#/song/16`);
   await page.waitForSelector('.flag:text-is("New shape")');
   assert.doesNotMatch(await page.textContent('#app'), /planted\)/);
