@@ -172,18 +172,24 @@ test('a full drill: lead-in, 60 seconds, score, best, pass, undo', async () => {
   const p = await browser.newPage({ viewport: { width: 390, height: 844 } });
   p.on('pageerror', (e) => errors.push(e.message));
   await p.clock.install();
+  await p.addInitScript(() => { delete globalThis.AudioContext; }); // sound runs on real time
   const drill = async (count) => {
-    await p.clock.runFor(5000);
-    assert.equal(await p.textContent('.cue'), 'Go');
-    await p.clock.runFor(59000);
+    await p.clock.runFor(5050);
+    assert.equal(await p.textContent('.cue'), 'Play Em');
+    assert.equal(await p.getAttribute('.pair .now', 'data-chord'), 'Em');
+    await p.clock.runFor(1000);
+    assert.equal(await p.getAttribute('.pair .now', 'data-chord'), 'F');
+    await p.clock.runFor(58000);
     assert.equal(await p.textContent('.clock'), '1');
     await p.clock.runFor(1100);
+    assert.match(await p.textContent('#count-help'), /Em to F is 1, back to Em is 2.*clicked for 59/);
     await p.fill('#count', String(count));
     await p.click('button:text-is("Save")');
   };
   await p.goto(`${base}#/song/8/drill/Em/F`);
   assert.deepEqual(await p.$$eval('.pair figure', (els) => els.map((e) => e.dataset.chord)), ['Em', 'F']);
   assert.equal(await p.getAttribute('text=Drill it with Fmaj7', 'href'), '#/song/8/drill/Em/Fmaj7');
+  await p.click('.modes span:text-is("Speed test")');
   await p.check('.switch input');
   await p.click('.start');
   assert.equal(await p.textContent('.clock'), '5');
@@ -218,6 +224,49 @@ test('a full drill: lead-in, 60 seconds, score, best, pass, undo', async () => {
   await p.close();
 });
 
+test('strum along lights the chord and stroke in time, and keeps no score', async () => {
+  const p = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  p.on('pageerror', (e) => errors.push(e.message));
+  await p.clock.install();
+  await p.addInitScript(() => { delete globalThis.AudioContext; });
+  await p.goto(`${base}#/song/6/drill/G/D`);
+  assert.equal(await p.textContent('.strum-words'), 'Down, down, up, up, down, up');
+  assert.match(await p.textContent('.strum-value'), /Eighth notes/);
+  await p.click('text=Slower');
+  await p.click('text=Faster');
+  assert.equal(await p.textContent('.tempo output'), '60 bpm');
+  await p.click('.start');
+  assert.equal(await p.textContent('.cue'), 'Start on G');
+  const state = () => p.evaluate(() => [document.querySelector('.pair .now').dataset.chord,
+    [...document.querySelectorAll('.strum > div')].findIndex((e) => e.classList.contains('now')),
+    document.querySelector('.cue').textContent]);
+  await p.clock.runFor(5100);
+  assert.deepEqual(await state(), ['G', 0, 'Play G']);
+  await p.clock.runFor(3000);
+  assert.deepEqual(await state(), ['G', 6, 'D next']);
+  await p.clock.runFor(1000);
+  assert.deepEqual(await state(), ['D', 0, 'Play D']);
+  await p.clock.runFor(56000);
+  assert.equal(await p.textContent('.cue'), 'Time’s up');
+  assert.deepEqual(await p.evaluate(() => JSON.parse(localStorage['guitar-practice']).scores), {});
+  await p.close();
+});
+
+test('the sound clock keeps real time', async () => {
+  const [before, later] = await page.evaluate(async () => {
+    const { playDrill } = await import('./js/sound.js');
+    const sound = playDrill({ leadIn: 0.2, seconds: 1, bpm: 120, beatsPerChord: 4 });
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    await wait(200);
+    const first = sound.elapsed();
+    await wait(500);
+    const second = sound.elapsed();
+    sound.stop();
+    return [first, second];
+  });
+  assert.ok(Math.abs(later - before - 0.5) < 0.15, `${before} to ${later}`);
+});
+
 test('every change link opens a drill that fits the screen while running', async () => {
   const links = new Set();
   for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9]) {
@@ -231,15 +280,16 @@ test('every change link opens a drill that fits the screen while running', async
     await page.waitForSelector(`.back[href="${link.split('/drill')[0]}"]`);
     assert.equal(await page.$$eval('.pair svg', (els) => els.length), 2, link);
   }
-  for (const [width, height] of [[390, 844], [844, 390], [360, 640]]) {
+  for (const [width, height, mode] of [[390, 844], [844, 390], [360, 640]].flatMap((s) => [[...s, 'strum'], [...s, 'speed']])) {
     await page.setViewportSize({ width, height });
     await page.goto(`${base}#/`);
     await page.goto(`${base}#/song/8/drill/F/C`);
+    await page.click(`.modes input[value=${mode}] + span`);
     await page.click('.start');
     await page.waitForSelector('.clock');
     await page.evaluate(() => scrollTo(0, 0));
     const [w, clock] = await page.evaluate(() => [document.documentElement.scrollWidth, document.querySelector('.clock').getBoundingClientRect().bottom]);
-    assert.ok(w <= width && clock <= height, `${width}x${height}: width ${w}, clock ends ${clock}`);
+    assert.ok(w <= width && clock <= height, `${mode} ${width}x${height}: width ${w}, clock ends ${clock}`);
   }
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForFunction(() => globalThis.held === 1);

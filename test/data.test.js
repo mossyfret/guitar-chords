@@ -5,7 +5,8 @@ import { toSvguitar } from '../js/chords.js';
 import { newChords, nextSong, isReady } from '../js/songs.js';
 import { parseProgress } from '../js/store.js';
 import { addScore, bestOf, isPassed, removeLastScore, scoresFor, slowestPair } from '../js/scores.js';
-import { clickTimes } from '../js/sound.js';
+import { clickTimes, position } from '../js/sound.js';
+import { noteValue, strumWords } from '../js/strum.js';
 
 const read = (p) => JSON.parse(readFileSync(new URL(p, import.meta.url)));
 const songs = read('../data/songs.json');
@@ -112,7 +113,7 @@ test('import rejects anything that is not a progress file', () => {
   const scored = { ...good, scores: { 'D|G': [{ at: '2026-12-28T10:00:00.000Z', count: 41 }] }, metronome: { on: true, bpm: 60 } };
   assert.deepEqual(parseProgress(JSON.stringify(scored)), scored);
   for (const bad of [{ scores: { 'D|G': [] } }, { scores: { 'D|G': [{ at: 'x', count: 4 }] } },
-    { scores: { 'D|G': [{ at: '2026-12-28', count: 999 }] } }, { metronome: { on: true, bpm: 500 } }]) {
+    { scores: { 'D|G': [{ at: '2026-12-28', count: 999 }] } }, { metronome: { on: true, bpm: 500 } }, { drillMode: 'x' }]) {
     assert.throws(() => parseProgress(JSON.stringify({ ...good, ...bad })), JSON.stringify(bad));
   }
   for (const bad of ['', '[]', 'null', '{"app":"guitar-practice","version":1,"songs":{"1":"nope"}}',
@@ -148,4 +149,24 @@ test('metronome clicks land on the beat', () => {
   assert.equal(clickTimes(60, 60).length, 60);
   assert.deepEqual(clickTimes(120, 2), [0, 0.5, 1, 1.5]);
   assert.equal(clickTimes(40, 60).length, 40);
+});
+
+test('switch timing: one bar per chord when strumming, one beat in the speed test', () => {
+  const at = (t, beats) => Object.values(position(t, 60, beats));
+  assert.deepEqual(at(0, 4), [0, 0, 4]);
+  assert.deepEqual(at(3.5, 4), [0, 7, 1]);
+  assert.deepEqual(at(4, 4), [1, 0, 4]);
+  assert.deepEqual(at(8, 4), [0, 0, 4]);
+  assert.deepEqual([0, 1, 2, 3].map((t) => position(t, 60, 1).chord), [0, 1, 0, 1]);
+  // Every click lands on its own beat, whatever the tempo.
+  for (let bpm = 40; bpm <= 120; bpm += 5) {
+    clickTimes(bpm, 60).forEach((t, i) => assert.equal(position(t, bpm, 4).slot, (i * 2) % 8, `${bpm} bpm, click ${i}`));
+  }
+});
+
+test('strum patterns read as words and note values', () => {
+  assert.equal(strumWords('D-DU-UDU'), 'Down, down, up, up, down, up');
+  assert.equal(strumWords('DDDDDDDD'), 'Down ×8');
+  assert.match(noteValue('D---D-DU'), /^Eighth/);
+  assert.match(noteValue('D-D-D-D-'), /^Quarter/);
 });

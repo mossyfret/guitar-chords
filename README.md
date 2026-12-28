@@ -56,6 +56,11 @@ The tests expect exactly 30 songs and list the new chords for each one, so updat
 
 Pages serves over HTTPS, which installing to a phone requires.
 
+## Drills
+
+- **Strum along:** the song's strumming pattern, one bar per chord, with the current chord and stroke lit. Not scored.
+- **Speed test:** one strum, switch, repeat. You count clean switches and enter the total. 60 is a pass.
+
 ## Your progress
 
 Progress stays in your phone's browser and is never uploaded. Clearing browser data deletes it, so export a copy from the Path screen now and then.

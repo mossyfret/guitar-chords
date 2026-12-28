@@ -67,11 +67,25 @@ summary { min-height: 48px; display: flex; align-items: center; color: var(--mut
 summary::before { content: '▸'; margin-right: 8px; }
 details[open] summary::before { content: '▾'; }
 
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.strum-words { font-size: 1.375rem; font-weight: 800; }
+.strum-value { margin-bottom: 8px; }
+.strum > .now { background: var(--accent); color: #000; border-radius: 6px; }
+.strum > .now .count { color: #000; }
+.picker.modes { margin: 4px 0 14px; }
+.how { margin: 12px 0; }
 .drill { display: grid; gap: 12px; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .pair figure { margin: 0; padding: 8px 2px 4px; background: var(--panel); border: 2px solid var(--line); border-radius: 10px; min-width: 0; }
 .pair figcaption { font-size: 2.25rem; line-height: 1; font-weight: 800; text-align: center; margin-bottom: 4px; }
+.pair .now { border-color: var(--accent); background: var(--accent); color: #000; }
+.pair .now .box { background: #000; border-radius: 6px; margin: 0 4px 2px; }
+.pair .waiting { opacity: .55; }
 .drill-panel { min-width: 0; }
+.drill:is([data-phase=lead], [data-phase=run]) header { display: none; }
+.drill:is([data-phase=lead], [data-phase=run]) .strum-value { display: none; }
+.drill .strum-guide ~ .cue { margin-top: 10px; }
+.drill .strum-guide ~ .clock { font-size: 5rem; }
 .drill .primary { width: 100%; margin: 8px 0; font-size: 1.25rem; }
 .drill .start { min-height: 72px; font-size: 1.5rem; }
 .cue { font-size: 2rem; font-weight: 800; text-align: center; }
@@ -83,10 +97,11 @@ details[open] summary::before { content: '▾'; }
 .switch input { width: 28px; height: 28px; accent-color: var(--accent); }
 .tempo { display: flex; align-items: center; gap: 14px; }
 .tempo[hidden] { display: none; }
-.tempo input { flex: 1; min-width: 0; height: 48px; accent-color: var(--accent); }
-.tempo output { min-width: 5.5rem; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tempo button { flex: 1; }
+.tempo output { min-width: 6rem; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
 .entry label { display: block; font-size: 1.5rem; font-weight: 700; text-align: center; }
 .entry input { display: block; width: 100%; margin: 12px 0; padding: 8px; background: var(--panel); color: var(--text); border: 2px solid var(--line); border-radius: 10px; font: 800 4rem/1.1 system-ui, sans-serif; text-align: center; }
+.entry .muted { text-align: center; }
 .history { margin-top: 16px; }
 .best { display: flex; gap: 14px; align-items: baseline; font-size: 1.5rem; font-weight: 800; }
 .best .passed { font-size: 1.125rem; }
@@ -101,7 +116,9 @@ details[open] summary::before { content: '▾'; }
   .drill { grid-template-columns: 3fr 2fr; align-items: start; }
   .drill header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; }
   .drill .clock { font-size: 7rem; }
-  .drill[data-phase=lead] header, .drill[data-phase=run] header { display: none; }
+  .drill .strum-guide ~ .clock { font-size: 3.5rem; }
+  .drill .stroke { height: 2.25rem; font-size: 2rem; line-height: 2.25rem; }
+  .drill .strum-guide ~ .cue { font-size: 1.5rem; margin-top: 6px; }
   .pair .box svg { max-height: 72vh; }
 }
 

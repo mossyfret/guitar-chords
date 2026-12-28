@@ -22,6 +22,7 @@ export function parseProgress(text) {
       && s.count >= 0 && s.count <= MAX_COUNT && !Number.isNaN(Date.parse(s.at)));
     if (!ok) throw new Error(`Bad scores for ${pair}`);
   }
+  if (data.drillMode !== undefined && !['strum', 'speed'].includes(data.drillMode)) throw new Error('Bad drill mode');
   const m = data.metronome;
   if (m && !(typeof m.on === 'boolean' && m.bpm >= MIN_BPM && m.bpm <= MAX_BPM)) throw new Error('Bad metronome setting');
   return data;

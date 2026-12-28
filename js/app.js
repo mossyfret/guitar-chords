@@ -3,6 +3,7 @@ import { h } from './dom.js';
 import { drillLink, drillPairs, drillScreen, stopDrill } from './drill.js';
 import { bestOf, isPassed, scoresFor, slowestPair } from './scores.js';
 import { STATUSES, isReady, newChords, nextSong } from './songs.js';
+import { strumGuide } from './strum.js';
 import { keepAwake } from './wake.js';
 import { load, parseProgress, save } from './store.js';
 
@@ -145,16 +146,9 @@ const STRUM_BASIS = {
 };
 
 function strumming(song) {
-  const counts = ['1', '&', '2', '&', '3', '&', '4', '&'];
-  const strokes = [...song.strum];
-  const spoken = strokes.flatMap((s, i) => (s === '-' ? []
-    : `${s === 'D' ? 'down' : 'up'} on ${i % 2 ? `the and of ${counts[i - 1]}` : counts[i]}`)).join(', ');
   return h('section', {},
     h('h2', {}, 'Strumming'),
-    h('div', { class: 'strum', role: 'img', 'aria-label': spoken },
-      strokes.map((s, i) => h('div', { class: i % 2 ? 'off' : 'beat' },
-        h('span', { class: 'stroke' }, { D: '↓', U: '↑', '-': '' }[s]),
-        h('span', { class: 'count' }, counts[i])))),
+    strumGuide(song.strum),
     h('p', { class: 'muted' }, STRUM_BASIS[song.strumBasis]));
 }
 

@@ -7,11 +7,22 @@ export function clickTimes(bpm, seconds) {
   return Array.from({ length: count }, (_, i) => (i * 60) / bpm);
 }
 
+// Which chord (0 or 1) and which half-beat of the bar we are on, and how many beats until the switch.
+export function position(elapsed, bpm, beatsPerChord) {
+  const beats = (elapsed * bpm) / 60 + 1e-6;
+  const beat = Math.floor(beats);
+  return {
+    chord: Math.floor(beat / beatsPerChord) % 2,
+    slot: Math.floor(beats * 2) % 8,
+    beatsLeft: beatsPerChord - (beat % beatsPerChord),
+  };
+}
+
 // Schedules every sound up front on the audio clock, so slow frames can't shift the beat.
-// Returns a function that silences whatever is left.
-export function playDrill({ leadIn, seconds, bpm }) {
+// The first click on each new chord is higher, so you can hear the switch.
+export function playDrill({ leadIn, seconds, bpm, beatsPerChord }) {
   const Audio = globalThis.AudioContext;
-  if (!Audio) return () => {};
+  if (!Audio) return { stop() {}, elapsed: () => null };
   const ctx = new Audio();
   ctx.resume();
   const start = ctx.currentTime + leadIn;
@@ -26,7 +37,15 @@ export function playDrill({ leadIn, seconds, bpm }) {
     osc.stop(at + length);
   };
   beep(start, 1320, 0.25, 0.5);
-  if (bpm) clickTimes(bpm, seconds).slice(1).forEach((t) => beep(start + t, 880, 0.05, 0.4));
+  if (bpm) {
+    clickTimes(bpm, seconds).forEach((t, i) => {
+      if (i) beep(start + t, beatsPerChord > 1 && i % beatsPerChord === 0 ? 1320 : 880, 0.05, 0.4);
+    });
+  }
   [0, 0.3, 0.6].forEach((gap) => beep(start + seconds + gap, 660, 0.25, 0.6));
-  return () => { if (ctx.state !== 'closed') ctx.close(); };
+  return {
+    stop() { if (ctx.state !== 'closed') ctx.close(); },
+    // Seconds since the start as heard, or null if sound isn't running.
+    elapsed: () => (ctx.state === 'running' ? ctx.currentTime - start - (ctx.outputLatency || 0) : null),
+  };
 }
