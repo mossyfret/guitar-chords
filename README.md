@@ -1,1 +1,63 @@
-# guitar-chords
+# Chord practice
+
+A static web app for working through 30 guitar songs in order. Plain HTML, CSS and JavaScript, with no build step.
+
+**Stage 1 of 3:** songs 1-9, with the Path and Song screens. Drills, the Today session and offline install are still to come.
+
+## Run it
+
+```
+python3 -m http.server 8000
+```
+
+Open http://localhost:8000. Opening `index.html` directly doesn't work, because browsers block modules and data loading from files.
+
+## Test it
+
+Needs Node 20 or later.
+
+```
+npm install
+npx playwright install chromium
+npm test
+```
+
+The tests read each drawn chord box back off the screen and compare it with `data/chords.json`. They also check the notes each shape sounds, and that no screen scrolls sideways at 390px.
+
+## Add or change a song
+
+Edit `data/songs.json`:
+
+| Field | Meaning |
+|---|---|
+| `number` | Place in the order |
+| `title`, `artist` | |
+| `capo` | Fret number, or 0 for none |
+| `chords` | Shapes relative to the capo |
+| `changes` | Pairs of chords that follow each other in the song |
+| `verified` | `yes`, `simplified` (needs a `note`) or `no` (locked in the app) |
+| `source` | Links to the charts checked |
+| `note`, `style` | Optional |
+
+Don't enter new chords. The app works them out from song order. Never add lyrics or copied tabs.
+
+If a chord isn't in `data/chords.json`, add it to `scripts/build-chords.js` and run `npm run build:chords`. Use `FROM_DB` for a chords-db shape or `BY_HAND` for your own. Then run `npm test`.
+
+The tests expect exactly 30 songs and list the new chords for each one, so update `test/data.test.js` when you change the list.
+
+## Host it free on GitHub Pages
+
+1. Put these files in a public GitHub repository.
+2. Open **Settings > Pages**.
+3. Under **Source**, choose **Deploy from a branch**, then `main` and `/ (root)`. Save.
+4. After a minute or two, open `https://mossyfret.github.io/guitar-chords/` on your phone.
+
+Pages serves over HTTPS, which installing to a phone requires.
+
+## Your progress
+
+Progress stays in your phone's browser and is never uploaded. Clearing browser data deletes it, so export a copy from the Path screen now and then.
+
+## Licences
+
+`vendor/` holds [svguitar](https://github.com/omnibrain/svguitar) 2.11.1 and [chords-db](https://github.com/tombatossals/chords-db) 0.5.1, both MIT. Their licences are alongside them.

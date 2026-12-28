@@ -1,0 +1,13 @@
+{
+  "A": {"frets":[-1,0,2,2,2,0],"fingers":[0,0,1,2,3,0],"barres":[],"baseFret":1,"source":"chords-db: A major #0"},
+  "Am": {"frets":[-1,0,2,2,1,0],"fingers":[0,0,2,3,1,0],"barres":[],"baseFret":1,"source":"chords-db: A minor #0"},
+  "Bm": {"frets":[-1,2,4,4,3,2],"fingers":[0,1,3,4,2,1],"barres":[2],"baseFret":1,"source":"by hand: chords-db only has a six-string barre at this fret"},
+  "C": {"frets":[-1,3,2,0,1,0],"fingers":[0,3,2,0,1,0],"barres":[],"baseFret":1,"source":"chords-db: C major #0"},
+  "D": {"frets":[-1,-1,0,2,3,2],"fingers":[0,0,0,1,3,2],"barres":[],"baseFret":1,"source":"chords-db: D major #0"},
+  "D7/F#": {"frets":[2,0,0,2,1,2],"fingers":[2,0,0,3,1,4],"barres":[],"baseFret":1,"source":"by hand: missing from chords-db"},
+  "E": {"frets":[0,2,2,1,0,0],"fingers":[0,2,3,1,0,0],"barres":[],"baseFret":1,"source":"chords-db: E major #0"},
+  "Em": {"frets":[0,2,2,0,0,0],"fingers":[0,2,3,0,0,0],"barres":[],"baseFret":1,"source":"chords-db: E minor #0"},
+  "F": {"frets":[-1,-1,3,2,1,1],"fingers":[0,0,3,2,1,1],"barres":[1],"baseFret":1,"source":"by hand: chords-db only has full barre versions"},
+  "Fmaj7": {"frets":[-1,-1,3,2,1,0],"fingers":[0,0,3,2,1,0],"barres":[],"baseFret":1,"source":"chords-db: F maj7 #0"},
+  "G": {"frets":[3,2,0,0,0,3],"fingers":[2,1,0,0,0,3],"barres":[],"baseFret":1,"source":"chords-db: G major #0"}
+}

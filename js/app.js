@@ -1,0 +1,177 @@
+import { drawChord } from './chords.js';
+import { STATUSES, isReady, newChords, nextSong } from './songs.js';
+import { load, parseProgress, save } from './store.js';
+
+const app = document.querySelector('#app');
+const getJson = async (path) => {
+  const res = await fetch(path);
+  if (!res.ok) throw new Error(`${path}: ${res.status}`);
+  return res.json();
+};
+
+let songs;
+let chords;
+let progress = load();
+const statusOf = (n) => progress.songs[n] ?? 'new';
+
+function h(tag, props = {}, ...children) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (v !== undefined && v !== false) el.setAttribute(k, v === true ? '' : v);
+  }
+  el.append(...children.flat().filter((c) => c !== undefined && c !== false));
+  return el;
+}
+
+const capoText = (song) => (song.capo ? `Capo ${song.capo}` : 'No capo');
+
+/* Path */
+
+function pathScreen() {
+  const next = nextSong(songs, statusOf);
+  const done = songs.filter((s) => statusOf(s.number) === 'done').length;
+  return [
+    h('header', {},
+      h('h1', {}, 'Path'),
+      h('p', { class: 'muted' }, `${done} of ${songs.length} songs done`)),
+    next && isReady(next) && h('a', { class: 'primary', href: `#/song/${next.number}` },
+      `Next: ${next.title}`),
+    h('ol', { class: 'path' }, songs.map((s) => pathRow(s, s === next))),
+    backup(),
+  ];
+}
+
+function pathRow(song, isNext) {
+  const status = statusOf(song.number);
+  const ready = isReady(song);
+  const body = [
+    h('span', { class: 'num' }, String(song.number)),
+    h('span', { class: 'name' },
+      h('strong', {}, song.title),
+      h('span', { class: 'muted' }, song.artist)),
+    h('span', { class: `status ${status}` },
+      isNext && status === 'new' ? 'Next' : ready || status !== 'new' ? STATUSES[status] : 'Not checked yet'),
+  ];
+  const cls = `row${isNext ? ' next' : ''}`;
+  return h('li', {}, ready
+    ? h('a', { class: cls, href: `#/song/${song.number}` }, body)
+    : h('div', { class: `${cls} locked` }, body));
+}
+
+function backup() {
+  const message = h('p', { role: 'status' });
+  const file = h('input', {
+    type: 'file', accept: '.json,application/json', hidden: true,
+    onchange: async () => {
+      if (!file.files[0]) return;
+      try {
+        const incoming = parseProgress(await file.files[0].text());
+        if (!confirm('Replace the progress on this phone with this file?')) return;
+        save(incoming);
+        progress = incoming;
+        render();
+      } catch (err) {
+        message.textContent = `Import failed. ${err.message}. Your progress is unchanged.`;
+      } finally {
+        file.value = '';
+      }
+    },
+  });
+  return h('section', { class: 'backup' },
+    h('h2', {}, 'Backup'),
+    h('p', { class: 'muted' }, 'Clearing browser data deletes your progress. Export a copy now and then.'),
+    h('div', { class: 'buttons' },
+      h('button', { onclick: exportProgress }, 'Export'),
+      h('button', { onclick: () => file.click() }, 'Import')),
+    file, message);
+}
+
+function exportProgress() {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(progress, null, 2)], { type: 'application/json' }));
+  h('a', { href: url, download: `guitar-progress-${new Date().toISOString().slice(0, 10)}.json` }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+/* Song */
+
+function songScreen(song) {
+  const fresh = newChords(songs, song.number);
+  const cards = song.chords.flatMap((name) => {
+    const card = chordCard(name, fresh.includes(name) ? 'New' : undefined);
+    return name === 'F' ? [card, chordCard('Fmaj7', 'Easier than F')] : [card];
+  });
+  const prev = songs.find((s) => s.number === song.number - 1);
+  const next = songs.find((s) => s.number === song.number + 1);
+  return [
+    h('header', {},
+      h('a', { class: 'back', href: '#/' }, '‹ Path'),
+      h('h1', {}, `${song.number}. ${song.title}`),
+      h('p', { class: 'muted' }, song.artist),
+      h('p', { class: 'capo' }, capoText(song))),
+    h('section', { class: 'grid', 'aria-label': 'Chords' }, cards),
+    h('p', { class: 'muted legend' },
+      'Fingers number as on violin: 1 index to 4 little. ○ open string, × don’t play. Tap a box to enlarge.'),
+    song.note && h('p', { class: 'note' },
+      song.verified === 'simplified' && h('strong', {}, 'Simplified. '), song.note),
+    h('section', {},
+      h('h2', {}, 'Changes in this song'),
+      h('ul', { class: 'changes' }, song.changes.map(([a, b]) => h('li', {}, `${a} ↔ ${b}`))),
+      h('button', { class: 'wide', disabled: true }, 'Timed drill: coming in stage 2')),
+    statusPicker(song),
+    h('details', {},
+      h('summary', {}, 'Where these chords come from'),
+      h('ul', {}, song.source.map((s) => h('li', {}, s.startsWith('http')
+        ? h('a', { href: s, rel: 'noreferrer', target: '_blank' }, new URL(s).hostname)
+        : s)))),
+    h('nav', { class: 'buttons', 'aria-label': 'Songs' },
+      prev && h('a', { href: `#/song/${prev.number}` }, `‹ ${prev.title}`),
+      next && isReady(next) && h('a', { href: `#/song/${next.number}` }, `${next.title} ›`)),
+  ];
+}
+
+function chordCard(name, flag) {
+  const box = h('div', { class: 'box' });
+  drawChord(box, chords[name], flag === 'New' ? '#ffc233' : '#ffffff');
+  return h('button', { class: `card${flag === 'New' ? ' fresh' : ''}`, 'data-chord': name, onclick: () => enlarge(name) },
+    h('span', { class: 'chord-name' }, name, flag && h('span', { class: 'flag' }, flag)),
+    box);
+}
+
+function enlarge(name) {
+  const box = h('div', { class: 'box' });
+  const dialog = h('dialog', { onclick: () => dialog.close(), onclose: () => dialog.remove() },
+    h('h2', {}, name), box, h('button', { class: 'wide' }, 'Close'));
+  document.body.append(dialog);
+  drawChord(box, chords[name]);
+  dialog.showModal();
+}
+
+function statusPicker(song) {
+  return h('fieldset', { class: 'picker' },
+    h('legend', {}, 'My progress'),
+    Object.entries(STATUSES).map(([value, label]) => h('label', {},
+      h('input', {
+        type: 'radio', name: 'status', value, checked: statusOf(song.number) === value,
+        onchange: () => { progress.songs[song.number] = value; save(progress); },
+      }),
+      h('span', {}, label))));
+}
+
+/* Routing */
+
+function render() {
+  document.querySelector('dialog')?.close();
+  const number = Number(location.hash.match(/^#\/song\/(\d+)$/)?.[1]);
+  const song = songs.find((s) => s.number === number && isReady(s));
+  app.replaceChildren(...(song ? songScreen(song) : pathScreen()).filter(Boolean));
+  document.title = song ? `${song.title} · Chord practice` : 'Chord practice';
+}
+
+try {
+  [songs, chords] = await Promise.all([getJson('data/songs.json'), getJson('data/chords.json')]);
+  render();
+  addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
+} catch (err) {
+  app.replaceChildren(h('p', { class: 'note' }, `Couldn’t load the app. ${err.message}`));
+}

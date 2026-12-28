@@ -1,0 +1,112 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { toSvguitar } from '../js/chords.js';
+import { newChords, nextSong, isReady } from '../js/songs.js';
+import { parseProgress } from '../js/store.js';
+
+const read = (p) => JSON.parse(readFileSync(new URL(p, import.meta.url)));
+const songs = read('../data/songs.json');
+const chords = read('../data/chords.json');
+const db = read('../vendor/chords-db.guitar.json');
+
+const OPEN = [40, 45, 50, 55, 59, 64]; // E A D G B e, as MIDI notes
+const pitch = (string, fret, baseFret) => OPEN[string] + (fret ? fret + baseFret - 1 : 0);
+const pitches = ({ frets, baseFret }) =>
+  frets.flatMap((f, i) => (f < 0 ? [] : [pitch(i, f, baseFret)]));
+
+// Rebuild the sounding notes from svguitar's input alone.
+function soundOf({ fingers, barres, position }) {
+  const at = new Map();
+  for (const b of barres) for (let s = b.toString; s <= b.fromString; s++) at.set(s, b.fret);
+  for (const [s, f] of fingers) at.set(s, f);
+  return [...at].filter(([, f]) => f !== 'x').sort((a, b) => b[0] - a[0])
+    .map(([s, f]) => pitch(6 - s, f, position));
+}
+
+test('conversion keeps the notes chords-db publishes, for every shape we take from it', () => {
+  for (const [name, c] of Object.entries(chords)) {
+    assert.deepEqual(soundOf(toSvguitar(c)), pitches(c), name);
+    const m = c.source.match(/^chords-db: (\S+) (\S+) #(\d+)$/);
+    if (!m) continue;
+    const p = db.chords[m[1]].find((x) => x.suffix === m[2]).positions[m[3]];
+    assert.deepEqual([c.frets, c.fingers, c.baseFret, c.barres], [p.frets, p.fingers, p.baseFret, p.barres], name);
+    assert.deepEqual(soundOf(toSvguitar(c)), p.midi, name);
+  }
+});
+
+test('baseFret above 1 converts correctly (chords-db shapes up the neck)', () => {
+  let checked = 0;
+  for (const key of ['G', 'C', 'D', 'F', 'B']) {
+    for (const suffix of ['major', 'minor']) {
+      for (const p of db.chords[key].find((c) => c.suffix === suffix).positions) {
+        if (p.baseFret === 1) continue;
+        assert.deepEqual(soundOf(toSvguitar(p)), p.midi, `${key} ${suffix} at ${p.baseFret}`);
+        checked++;
+      }
+    }
+  }
+  assert.ok(checked > 20, `only ${checked} checked`);
+});
+
+test('every chord contains exactly the notes its name says, with the right bass', () => {
+  const NOTE = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+  const TONES = { '': [0, 4, 7], m: [0, 3, 7], 7: [0, 4, 7, 10], maj7: [0, 4, 7, 11] };
+  const note = (n) => (NOTE[n[0]] + (n[1] === '#' ? 1 : 0)) % 12;
+  const uniq = (a) => [...new Set(a)].sort((x, y) => x - y);
+  for (const [name, c] of Object.entries(chords)) {
+    const [, root, quality, bass] = name.match(/^([A-G]#?)([^/]*)(?:\/(.+))?$/);
+    const want = [...TONES[quality].map((t) => (note(root) + t) % 12), ...(bass ? [note(bass)] : [])];
+    assert.deepEqual(uniq(pitches(c).map((p) => p % 12)), uniq(want), name);
+    if (bass) assert.equal(pitches(c)[0] % 12, note(bass), `${name} bass`);
+  }
+});
+
+test('known shapes are the common beginner ones', () => {
+  const f = (n) => chords[n].frets.map((x) => (x < 0 ? 'x' : x)).join('');
+  assert.deepEqual(['G', 'C', 'D', 'F', 'Bm', 'D7/F#', 'Fmaj7'].map(f),
+    ['320003', 'x32010', 'xx0232', 'xx3211', 'x24432', '200212', 'xx3210']);
+});
+
+test('fingerings are playable data: fretted strings have a finger, others do not', () => {
+  for (const [name, c] of Object.entries(chords)) {
+    assert.equal(c.frets.length, 6, name);
+    c.frets.forEach((f, i) => assert.equal(c.fingers[i] > 0, f > 0, `${name} string ${i}`));
+  }
+});
+
+test('30 songs in order, and every ready song has drawable chords, sources and real changes', () => {
+  assert.deepEqual(songs.map((s) => s.number), Array.from({ length: 30 }, (_, i) => i + 1));
+  for (const s of songs) {
+    assert.ok(['yes', 'simplified', 'no'].includes(s.verified), s.title);
+    if (!isReady(s)) continue;
+    assert.ok(s.source.length, s.title);
+    if (s.verified === 'simplified') assert.ok(s.note, s.title);
+    s.chords.forEach((c) => assert.ok(chords[c], `${s.title}: ${c}`));
+    assert.deepEqual([...new Set(s.changes.flat())].sort(), [...s.chords].sort(), s.title);
+    const keys = s.changes.map((p) => [...p].sort().join());
+    assert.equal(new Set(keys).size, keys.length, `${s.title}: duplicate change`);
+  }
+  assert.ok(chords.Fmaj7);
+  assert.deepEqual(songs.filter((s) => s.style === 'fingerpicking').map((s) => s.number), [23, 25, 26, 29, 30]);
+});
+
+test('new chords come from song order', () => {
+  assert.deepEqual(songs.filter(isReady).map((s) => newChords(songs, s.number)),
+    [['A', 'E', 'D'], ['G', 'Em'], ['C'], [], [], [], ['Am'], ['F'], []]);
+});
+
+test('next song is the first one not done', () => {
+  assert.equal(nextSong(songs, () => 'new').number, 1);
+  assert.equal(nextSong(songs, (n) => (n < 3 ? 'done' : 'learning')).number, 3);
+  assert.equal(nextSong(songs, () => 'done'), undefined);
+});
+
+test('import rejects anything that is not a progress file', () => {
+  const good = { app: 'guitar-practice', version: 1, songs: { 1: 'done' } };
+  assert.deepEqual(parseProgress(JSON.stringify(good)), good);
+  for (const bad of ['', '[]', 'null', '{"app":"guitar-practice","version":1,"songs":{"1":"nope"}}',
+    '{"app":"guitar-practice","version":1,"songs":null}', '{"app":"other","version":1,"songs":{}}']) {
+    assert.throws(() => parseProgress(bad), bad);
+  }
+});

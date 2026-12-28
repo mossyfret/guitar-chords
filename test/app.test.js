@@ -1,0 +1,131 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { extname } from 'node:path';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const chords = JSON.parse(readFileSync(new URL('../data/chords.json', import.meta.url)));
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
+
+let server, browser, page, base;
+const errors = [];
+
+before(async () => {
+  server = createServer(async (req, res) => {
+    try {
+      // Served under a sub-path, as GitHub Pages does.
+      const path = new URL(req.url, 'http://x').pathname.replace(/^\/repo\//, '').replace(/^$/, 'index.html');
+      const body = await readFile(new URL(`../${path}`, import.meta.url));
+      res.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'text/plain' }).end(body);
+    } catch { res.writeHead(404).end(); }
+  }).listen(0, '127.0.0.1');
+  await new Promise((r) => server.once('listening', r));
+  base = `http://127.0.0.1:${server.address().port}/repo/`;
+  browser = await chromium.launch();
+  page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('response', (r) => r.status() >= 400 && errors.push(`${r.status()} ${r.url()}`));
+  await page.goto(base);
+  await page.waitForSelector('.path');
+});
+after(async () => { await browser?.close(); server?.close(); });
+
+// Reads frets and fingers off the picture by position only: low E is the leftmost string.
+function readPicture(svg) {
+  const n = (el, a) => Number(el.getAttribute(a));
+  const xs = [...svg.querySelectorAll('line.string')].map((l) => n(l, 'x1')).sort((a, b) => a - b);
+  const top = n(svg.querySelector('.top-fret'), 'y1');
+  const rows = [top, ...[...svg.querySelectorAll('line.fret')].map((l) => n(l, 'y1')).sort((a, b) => a - b)];
+  const near = (x) => xs.reduce((best, v, i) => (Math.abs(v - x) < Math.abs(xs[best] - x) ? i : best), 0);
+  const fretAt = (y) => rows.findIndex((r) => r > y);
+  const frets = xs.map(() => null);
+  const fingers = xs.map(() => 0);
+  svg.querySelectorAll('circle.open-string').forEach((c) => { frets[near(n(c, 'cx'))] = 0; });
+  svg.querySelectorAll('line.silent-string').forEach((l) => { frets[near((n(l, 'x1') + n(l, 'x2')) / 2)] = -1; });
+  svg.querySelectorAll('rect.barre').forEach((r) => {
+    const x = n(r, 'x'), w = n(r, 'width'), y = n(r, 'y') + n(r, 'height') / 2;
+    const label = [...svg.querySelectorAll('text.barre-text')].find((t) => Math.abs(n(t, 'y') - y) < 5);
+    xs.forEach((sx, i) => {
+      if (sx >= x && sx <= x + w) { frets[i] = fretAt(y); fingers[i] = Number(label.textContent); }
+    });
+  });
+  svg.querySelectorAll('circle.finger').forEach((c) => {
+    const i = near(n(c, 'cx'));
+    frets[i] = fretAt(n(c, 'cy'));
+    const label = [...svg.querySelectorAll('text.finger')]
+      .find((t) => Math.abs(n(t, 'x') - n(c, 'cx')) < 2 && Math.abs(n(t, 'y') - n(c, 'cy')) < 2);
+    fingers[i] = Number(label.textContent);
+  });
+  return { frets, fingers, baseFret: parseInt(svg.querySelector('.fret-position')?.textContent ?? '1', 10) };
+}
+
+test('every drawn chord box matches chords.json', async () => {
+  const highShape = { frets: [1, 3, 3, 1, 1, 1], fingers: [1, 3, 4, 1, 1, 1], barres: [1], baseFret: 7 };
+  for (const [name, shape] of Object.entries({ ...chords, 'Bm at fret 7': highShape })) {
+    const seen = await page.evaluate(async ([s, fn]) => {
+      const { drawChord } = await import('./js/chords.js');
+      const el = document.createElement('div');
+      document.body.append(el);
+      drawChord(el, s);
+      const out = new Function(`return (${fn})`)()(el.querySelector('svg'));
+      el.remove();
+      return out;
+    }, [shape, readPicture.toString()]);
+    // A barre covers strings fretted higher by other fingers; those dots are read last and win.
+    assert.deepEqual(seen, { frets: shape.frets, fingers: shape.fingers, baseFret: shape.baseFret }, name);
+  }
+});
+
+test('every song screen shows the right boxes, without sideways scrolling', async () => {
+  const songs = JSON.parse(readFileSync(new URL('../data/songs.json', import.meta.url)));
+  for (const width of [390, 320, 844]) {
+    await page.setViewportSize({ width, height: width === 844 ? 390 : 844 });
+    for (const song of [null, ...songs.filter((s) => s.verified !== 'no')]) {
+      await page.goto(base + (song ? `#/song/${song.number}` : '#/'));
+      await page.waitForSelector(song ? `h1:text-is(${JSON.stringify(`${song.number}. ${song.title}`)})` : '.path');
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      assert.ok(overflow <= 0, `${song?.title ?? 'Path'} at ${width}: ${overflow}px`);
+      if (!song) continue;
+      const shown = await page.$$eval('.card', (els) => els.map((e) => e.dataset.chord));
+      assert.deepEqual(shown, song.chords.flatMap((c) => (c === 'F' ? ['F', 'Fmaj7'] : [c])), song.title);
+    }
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+});
+
+test('status saves, survives a reload and moves the next song on', async () => {
+  await page.goto(`${base}#/song/1`);
+  await page.click('.picker span:text-is("Done")');
+  await page.goto(`${base}#/`);
+  await page.reload();
+  await page.waitForSelector('.row.next');
+  assert.match(await page.textContent('.row.next'), /Songbird/);
+  assert.match(await page.textContent('.path li:first-child .status'), /Done/);
+});
+
+test('export then import restores progress, and a bad file changes nothing', async () => {
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('button:text-is("Export")')]);
+  const file = await download.path();
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await page.waitForSelector('.path');
+  assert.match(await page.textContent('.row.next'), /Chasing Cars/);
+  await page.setInputFiles('input[type=file]', { name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{}') });
+  await page.waitForSelector('text=Import failed');
+  page.once('dialog', (d) => d.accept());
+  await page.setInputFiles('input[type=file]', file);
+  await page.waitForSelector('.row.next:has-text("Songbird")');
+});
+
+test('a chord box opens large and closes', async () => {
+  await page.goto(`${base}#/song/8`);
+  await page.click('.card[data-chord=F]');
+  assert.ok(await page.isVisible('dialog svg'));
+  await page.click('dialog button');
+  await page.waitForSelector('dialog', { state: 'detached' });
+});
+
+test('nothing failed to load and nothing threw', () => assert.deepEqual(errors, []));

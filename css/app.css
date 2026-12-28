@@ -1,0 +1,65 @@
+:root {
+  color-scheme: dark;
+  --bg: #000; --panel: #161616; --line: #4a4a4a; --text: #fff; --muted: #c4c4c4; --accent: #ffc233;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 1.125rem/1.4 system-ui, sans-serif; }
+main { max-width: 1100px; margin: 0 auto; padding: 16px 16px 48px; }
+h1 { font-size: 1.75rem; line-height: 1.15; margin: 0; text-wrap: balance; }
+h2 { font-size: 1.25rem; margin: 28px 0 8px; }
+p { margin: 4px 0; }
+a { color: inherit; }
+.muted { color: var(--muted); font-size: 1rem; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+button, .buttons a, .primary {
+  min-height: 48px; padding: 10px 16px; border: 2px solid var(--line); border-radius: 10px;
+  background: var(--panel); color: var(--text); font: inherit; font-weight: 600; text-decoration: none; cursor: pointer;
+}
+button:disabled { color: var(--muted); border-style: dashed; cursor: default; }
+.primary { display: block; margin: 16px 0; background: var(--accent); border-color: var(--accent); color: #000; }
+.wide { width: 100%; }
+.buttons { display: flex; gap: 12px; margin: 16px 0; }
+.buttons > * { flex: 1; min-width: 0; text-align: center; }
+
+.path { list-style: none; margin: 16px 0; padding: 0; }
+.row {
+  display: grid; grid-template-columns: 2ch 1fr auto; gap: 14px; align-items: center;
+  min-height: 64px; padding: 8px 12px; border: 2px solid transparent; border-bottom-color: #2b2b2b; text-decoration: none;
+}
+.row.next { border-color: var(--accent); border-radius: 10px; }
+.row.locked { opacity: .7; }
+.num { font-variant-numeric: tabular-nums; text-align: right; color: var(--muted); }
+.name { min-width: 0; }
+.name > * { display: block; overflow-wrap: anywhere; }
+.status { font-size: .9rem; color: var(--muted); }
+.status.learning, .next .status { color: var(--accent); font-weight: 700; }
+.status.done { color: #7be495; font-weight: 700; }
+
+.back { display: inline-block; padding: 10px 16px 10px 0; text-decoration: none; font-weight: 600; }
+.capo { font-size: 1.5rem; font-weight: 800; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 10px; margin: 14px 0 8px; }
+.card { padding: 8px 4px 4px; min-width: 0; }
+.card.fresh { border-color: var(--accent); }
+.chord-name { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px 10px; font-size: 1.75rem; line-height: 1.1; font-weight: 800; }
+.flag { font-size: .85rem; font-weight: 700; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--line); }
+.fresh .flag { background: var(--accent); border-color: var(--accent); color: #000; }
+.box svg { display: block; width: 100%; max-height: 62vh; }
+.note { margin: 16px 0; padding: 12px 14px; background: var(--panel); border-radius: 10px; }
+.changes { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 0 0 12px; padding: 0; }
+.changes li { padding: 6px 12px; border: 2px solid var(--line); border-radius: 8px; font-weight: 700; }
+
+.picker { display: flex; margin: 28px 0; padding: 0; border: 0; }
+.picker legend { font-size: 1.25rem; font-weight: 700; margin-bottom: 8px; padding: 0; }
+.picker label { flex: 1; }
+.picker input { position: absolute; opacity: 0; }
+.picker span { display: grid; place-items: center; min-height: 52px; border: 2px solid var(--line); font-size: 1rem; font-weight: 600; }
+.picker input:checked + span { background: var(--text); color: #000; border-color: var(--text); }
+.picker input:focus-visible + span { outline: 3px solid var(--accent); outline-offset: 2px; }
+summary { min-height: 48px; display: flex; align-items: center; color: var(--muted); cursor: pointer; }
+summary::before { content: '▸'; margin-right: 8px; }
+details[open] summary::before { content: '▾'; }
+
+dialog { width: min(96vw, 620px); max-height: 96vh; padding: 16px; background: #000; color: var(--text); border: 2px solid var(--line); border-radius: 12px; }
+dialog h2 { font-size: 2.5rem; margin: 0; text-align: center; }
+dialog::backdrop { background: rgb(0 0 0 / .85); }
