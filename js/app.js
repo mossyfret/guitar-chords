@@ -1,8 +1,8 @@
 import { drawChord } from './chords.js';
 import { h } from './dom.js';
 import { drillLink, drillPairs, drillScreen, stopDrill } from './drill.js';
-import { bestOf, faceFor, isPassed, scoresFor, weakestPair } from './scores.js';
-import { STATUSES, isReady, newChords, nextSong } from './songs.js';
+import { IN_A_ROW, bestOf, faceFor, isCleared, isComplete, scoresFor, streakOf, weakestPair } from './scores.js';
+import { isOpen, isReady, newChords, nextSong, songCleared, songComplete } from './songs.js';
 import { strumGuide } from './strum.js';
 import { keepAwake } from './wake.js';
 import { load, parseProgress, save } from './store.js';
@@ -17,37 +17,41 @@ const getJson = async (path) => {
 let songs;
 let chords;
 let progress = load();
-const statusOf = (n) => progress.songs[n] ?? 'new';
 
 /* Path */
 
 function pathScreen() {
-  const next = nextSong(songs, statusOf);
-  const done = songs.filter((s) => statusOf(s.number) === 'done').length;
+  const next = nextSong(progress, songs);
+  const done = songs.filter((s) => songComplete(progress, s)).length;
   return [
     h('header', {},
       h('h1', {}, 'Path'),
-      h('p', { class: 'muted' }, `${done} of ${songs.length} songs done`)),
-    next && isReady(next) && h('a', { class: 'primary', href: `#/song/${next.number}` },
+      h('p', { class: 'muted' }, `${done} of ${songs.length} songs complete`)),
+    next && h('a', { class: 'primary', href: `#/song/${next.number}` },
       `Next: ${next.title}`),
+    h('p', { class: 'muted' }, 'Get 😎 on every change to unlock the next song. Get 🤩 three times in a row on every change to complete one.'),
     h('ol', { class: 'path' }, songs.map((s) => pathRow(s, s === next))),
     backup(),
   ];
 }
 
 function pathRow(song, isNext) {
-  const status = statusOf(song.number);
-  const ready = isReady(song);
+  const open = isOpen(progress, songs, song);
+  const started = song.changes.some((p) => scoresFor(progress, ...p).length);
+  const [kind, text] = !isReady(song) ? ['', 'Coming soon']
+    : !open ? ['', '🔒 Locked']
+      : songComplete(progress, song) ? ['done', '🤩 Complete']
+        : songCleared(progress, song) ? ['cleared', '😎 Cleared']
+          : started ? ['learning', 'Learning'] : ['', isNext ? 'Next' : ''];
   const body = [
     h('span', { class: 'num' }, String(song.number)),
     h('span', { class: 'name' },
       h('strong', {}, song.title),
       h('span', { class: 'muted' }, song.artist)),
-    h('span', { class: `status ${status}` },
-      status !== 'new' ? STATUSES[status] : isNext ? 'Next' : ready ? '' : 'Coming soon'),
+    h('span', { class: `status ${kind}` }, text),
   ];
   const cls = `row${isNext ? ' next' : ''}`;
-  return h('li', {}, ready
+  return h('li', {}, open
     ? h('a', { class: cls, href: `#/song/${song.number}` }, body)
     : h('div', { class: `${cls} locked` }, body));
 }
@@ -105,14 +109,14 @@ function songScreen(song) {
       song.capo > 0 && h('p', { class: 'capo' }, `Capo ${song.capo}`)),
     h('section', {},
       h('h2', {}, 'Changes in this song'),
-      h('ul', { class: 'changes' }, song.changes.map((pair) => changeLink(song, pair)))),
+      h('ul', { class: 'changes' }, song.changes.map((pair) => changeLink(song, pair))),
+      h('p', { class: 'muted goal' }, goalText(song))),
     h('section', { class: 'grid', 'aria-label': 'Chords' }, cards),
     h('a', { class: 'primary', href: drillLink(song, weakest) }, `Drill ${weakest.join(' ↔ ')}`),
     howToRead(),
     strumming(song),
     song.note && h('p', { class: 'note' },
       song.verified === 'simplified' && h('strong', {}, 'Simplified. '), song.note),
-    statusPicker(song),
     h('details', {},
       h('summary', {}, 'Where these chords come from'),
       h('ul', {}, song.source.map((s) => h('li', {}, s.startsWith('http')
@@ -120,7 +124,7 @@ function songScreen(song) {
         : s)))),
     h('nav', { class: 'buttons', 'aria-label': 'Songs' },
       prev && h('a', { href: `#/song/${prev.number}` }, `‹ ${prev.title}`),
-      next && isReady(next) && h('a', { href: `#/song/${next.number}` }, `${next.title} ›`)),
+      next && isOpen(progress, songs, next) && h('a', { href: `#/song/${next.number}` }, `${next.title} ›`)),
   ];
 }
 
@@ -149,15 +153,32 @@ function strumming(song) {
   return h('section', {},
     h('h2', {}, 'Strumming'),
     strumGuide(song.strum),
-    h('p', { class: 'muted' }, STRUM_BASIS[song.strumBasis]));
+    h('p', { class: 'muted' }, STRUM_BASIS[song.strumBasis]),
+    h('p', {}, 'Song speed: ', h('strong', {}, `about ${song.bpm} bpm`)));
 }
 
 function changeLink(song, pair) {
   const scores = scoresFor(progress, ...pair);
   return h('li', {}, h('a', { href: drillLink(song, pair) }, pair.join(' ↔ '),
-    scores.length > 0 && h('span', {
-      role: 'img', 'aria-label': `best: ${faceFor(bestOf(scores)).label}${isPassed(scores) ? ', passed' : ''}`,
-    }, faceFor(bestOf(scores)).face)));
+    scores.length > 0 && (() => {
+      const best = faceFor(bestOf(scores));
+      const stars = isComplete(scores) ? IN_A_ROW : streakOf(scores);
+      return h('span', {
+        role: 'img', 'aria-label': `best: ${best.label}${stars ? `, ${stars} in a row` : ''}`,
+      }, stars ? '🤩'.repeat(stars) : best.face);
+    })()));
+}
+
+function goalText(song) {
+  const total = song.changes.length;
+  const following = songs.find((s) => s.number === song.number + 1);
+  if (songComplete(progress, song)) return 'Song complete. 🤩';
+  if (songCleared(progress, song)) {
+    const full = song.changes.filter((p) => isComplete(scoresFor(progress, ...p))).length;
+    return `${full} of ${total} changes complete. Each one needs 🤩 three times in a row.`;
+  }
+  const cleared = song.changes.filter((p) => isCleared(progress, p)).length;
+  return `${cleared} of ${total} changes at 😎 or better.${isReady(following) ? ` Get them all to unlock ${following.title}.` : ''}`;
 }
 
 function drillFor(song, names) {
@@ -165,6 +186,11 @@ function drillFor(song, names) {
   const pair = drillPairs(song).find((p) => p.every((c, i) => c === wanted[i]));
   return pair && drillScreen({
     song, pair, progress, save: () => save(progress),
+    unlocked: () => {
+      const next = nextSong(progress, songs);
+      return songCleared(progress, song) && next?.number > song.number ? next : null;
+    },
+    completed: () => songComplete(progress, song),
     chordBox: (name) => {
       const box = h('div', { class: 'box' });
       drawChord(box, chords[name]);
@@ -190,24 +216,13 @@ function enlarge(name) {
   dialog.showModal();
 }
 
-function statusPicker(song) {
-  return h('fieldset', { class: 'picker' },
-    h('legend', {}, 'My progress'),
-    Object.entries(STATUSES).map(([value, label]) => h('label', {},
-      h('input', {
-        type: 'radio', name: 'status', value, checked: statusOf(song.number) === value,
-        onchange: () => { progress.songs[song.number] = value; save(progress); },
-      }),
-      h('span', {}, label))));
-}
-
 /* Routing */
 
 function render() {
   document.querySelector('dialog')?.close();
   stopDrill();
   const [, number, first, second] = location.hash.match(/^#\/song\/(\d+)(?:\/drill\/([^/]+)\/([^/]+))?$/) ?? [];
-  const song = songs.find((s) => s.number === Number(number) && isReady(s));
+  const song = songs.find((s) => s.number === Number(number) && isOpen(progress, songs, s));
   const drill = song && first && drillFor(song, [first, second]);
   app.replaceChildren(...(drill ? [drill] : song ? songScreen(song) : pathScreen()).filter(Boolean));
   keepAwake(Boolean(song));

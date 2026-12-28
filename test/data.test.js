@@ -2,9 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { toSvguitar } from '../js/chords.js';
-import { newChords, nextSong, isReady } from '../js/songs.js';
+import { isOpen, isReady, newChords, nextSong, songCleared, songComplete } from '../js/songs.js';
 import { parseProgress } from '../js/store.js';
-import { addScore, bestOf, isPassed, ratingFromCount, removeLastScore, scoresFor, weakestPair } from '../js/scores.js';
+import { addScore, bestOf, isComplete, ratingFromCount, removeLastScore, scoresFor, streakOf, weakestPair } from '../js/scores.js';
 import { clickTimes, position } from '../js/sound.js';
 import { noteValue, strumWords } from '../js/strum.js';
 
@@ -84,6 +84,7 @@ test('30 songs in order, and every ready song has drawable chords, sources and r
     assert.ok(['yes', 'simplified', 'no'].includes(s.verified), s.title);
     if (!isReady(s)) continue;
     assert.ok(s.source.length, s.title);
+    assert.ok(s.bpm >= 40 && s.bpm <= 140, `${s.title}: bpm`);
     assert.match(s.strum, /^([D-][DU-]){4}$/, `${s.title}: strum`);
     assert.ok(['chart', 'order', 'starter'].includes(s.strumBasis), s.title);
     if (s.verified === 'simplified') assert.ok(s.note, s.title);
@@ -101,10 +102,46 @@ test('new chords come from song order', () => {
     [['A', 'E', 'D'], ['G', 'Em'], ['C'], [], [], [], ['Am'], ['F'], []]);
 });
 
-test('next song is the first one not done', () => {
-  assert.equal(nextSong(songs, () => 'new').number, 1);
-  assert.equal(nextSong(songs, (n) => (n < 3 ? 'done' : 'learning')).number, 3);
-  assert.equal(nextSong(songs, () => 'done'), undefined);
+const rate = (progress, pairs, ...ratings) => pairs.forEach((p) => ratings.forEach((r) => addScore(progress, ...p, r)));
+
+test('sunglasses on every change unlock the next song', () => {
+  const p = { songs: {} };
+  const [one, two, three] = songs;
+  assert.deepEqual([one, two].map((s) => isOpen(p, songs, s)), [true, false]);
+  rate(p, one.changes.slice(1), 4);
+  rate(p, one.changes.slice(0, 1), 3);
+  assert.equal(isOpen(p, songs, two), false);
+  rate(p, one.changes.slice(0, 1), 4, 1); // a later bad go doesn't lock it again
+  assert.deepEqual([two, three].map((s) => isOpen(p, songs, s)), [true, false]);
+  assert.equal(nextSong(p, songs), two);
+  assert.equal(songComplete(p, one), false);
+});
+
+test('three star-eyes in a row complete a change, and all changes complete the song', () => {
+  const p = { songs: {} };
+  const [one] = songs;
+  rate(p, one.changes, 5, 5, 4, 5, 5);
+  assert.deepEqual([streakOf(scoresFor(p, 'A', 'E')), songComplete(p, one)], [2, false]);
+  rate(p, one.changes, 5);
+  assert.equal(songComplete(p, one), true);
+  rate(p, one.changes, 1);
+  assert.deepEqual([streakOf(scoresFor(p, 'A', 'E')), songComplete(p, one)], [0, true]);
+});
+
+test('Fmaj7 unlocks but does not complete', () => {
+  const p = { songs: {} };
+  const eight = songs[7];
+  rate(p, eight.changes.map((c) => c.map((x) => (x === 'F' ? 'Fmaj7' : x))), 5, 5, 5);
+  assert.deepEqual([songCleared(p, eight), songComplete(p, eight)], [true, false]);
+});
+
+test('with every ready song cleared, next is the first unfinished one', () => {
+  const p = { songs: {} };
+  const ready = songs.filter(isReady);
+  ready.forEach((s) => rate(p, s.changes, 4));
+  assert.equal(nextSong(p, songs).number, 1);
+  ready.forEach((s) => rate(p, s.changes, 5, 5, 5));
+  assert.equal(nextSong(p, songs), undefined);
 });
 
 test('import rejects anything that is not a progress file', () => {
@@ -122,14 +159,13 @@ test('import rejects anything that is not a progress file', () => {
   }
 });
 
-test('ratings: shared by pair, best, pass, undo', () => {
+test('ratings: shared by pair, best, undo', () => {
   const p = { songs: {} };
-  assert.deepEqual([bestOf(scoresFor(p, 'G', 'D')), isPassed(scoresFor(p, 'G', 'D'))], [null, false]);
+  assert.equal(bestOf(scoresFor(p, 'G', 'D')), null);
   addScore(p, 'G', 'D', 4);
-  assert.equal(isPassed(scoresFor(p, 'D', 'G')), false);
   addScore(p, 'D', 'G', 5);
   addScore(p, 'G', 'D', 2);
-  assert.deepEqual([bestOf(scoresFor(p, 'G', 'D')), isPassed(scoresFor(p, 'G', 'D'))], [5, true]);
+  assert.deepEqual([bestOf(scoresFor(p, 'D', 'G')), isComplete(scoresFor(p, 'G', 'D'))], [5, false]);
   removeLastScore(p, 'G', 'D');
   assert.deepEqual(scoresFor(p, 'G', 'D').map((s) => s.rating), [4, 5]);
 });
@@ -165,7 +201,7 @@ test('switch timing: one bar per chord when strumming, one beat in the speed tes
   assert.deepEqual(at(8, 4), [0, 0, 4]);
   assert.deepEqual([0, 1, 2, 3].map((t) => position(t, 60, 1).chord), [0, 1, 0, 1]);
   // Every click lands on its own beat, whatever the tempo.
-  for (let bpm = 40; bpm <= 120; bpm += 5) {
+  for (let bpm = 40; bpm <= 140; bpm += 5) {
     clickTimes(bpm, 60).forEach((t, i) => assert.equal(position(t, bpm, 4).slot, (i * 2) % 8, `${bpm} bpm, click ${i}`));
   }
 });

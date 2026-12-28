@@ -38,6 +38,7 @@ Edit `data/songs.json`:
 | `verified` | `yes`, `simplified` (needs a `note`) or `no` (locked in the app) |
 | `strum` | Eight slots for 1 & 2 & 3 & 4 &: `D` down, `U` up, `-` nothing |
 | `strumBasis` | `chart` (timing published), `order` (strokes published, timing estimated) or `starter` (plain beats) |
+| `bpm` | Tempo of the recording, counted to match the strumming pattern |
 | `source` | Links to the charts checked |
 | `note`, `style` | Optional |
 
@@ -61,7 +62,12 @@ Pages serves over HTTPS, which installing to a phone requires.
 - **Strum along:** the song's strumming pattern, one bar per chord, with the current chord and stroke lit.
 - **Quick switches:** one strum, switch, repeat.
 
-After 60 seconds, rate it with one of five faces. The top face passes the change.
+After 60 seconds, rate it with one of five faces.
+
+- 😎 or better on every change in a song unlocks the next song. Fmaj7 can stand in for F.
+- 🤩 three times in a row completes a change. Completing every change completes the song.
+
+Ratings belong to the change, so they count in every song that uses it.
 
 ## Your progress
 

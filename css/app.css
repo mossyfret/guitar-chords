@@ -34,7 +34,7 @@ button:disabled { color: var(--muted); border-style: dashed; cursor: default; }
 .name > * { display: block; overflow-wrap: anywhere; }
 .status { font-size: .9rem; color: var(--muted); }
 .status.learning, .next .status { color: var(--accent); font-weight: 700; }
-.status.done { color: #7be495; font-weight: 700; }
+.status.done, .status.cleared { color: #7be495; font-weight: 700; }
 
 .back { display: inline-block; padding: 10px 16px 10px 0; text-decoration: none; font-weight: 600; }
 .capo { font-size: 1.5rem; font-weight: 800; }
@@ -94,7 +94,11 @@ details[open] summary::before { content: '▾'; }
 .link-button { display: grid; place-items: center; min-height: 48px; margin: 12px 0; padding: 8px 16px; border: 2px solid var(--line); border-radius: 10px; font-weight: 600; text-decoration: none; text-align: center; }
 .switch { display: flex; align-items: center; gap: 12px; min-height: 48px; font-weight: 600; }
 .switch input { width: 28px; height: 28px; accent-color: var(--accent); }
-.tempo { display: flex; align-items: center; gap: 14px; }
+.tempo { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.tempo .song-speed { flex-basis: 100%; }
+.news { text-align: center; font-weight: 700; }
+.unlocked { border-color: #7be495; }
+.goal { margin-top: 8px; }
 .tempo[hidden] { display: none; }
 .tempo button { flex: 1; }
 .tempo output { min-width: 6rem; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }

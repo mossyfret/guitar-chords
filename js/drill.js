@@ -1,5 +1,5 @@
 import { h } from './dom.js';
-import { FACES, PASS, addScore, bestOf, faceFor, isPassed, removeLastScore, scoresFor, weakestPair } from './scores.js';
+import { FACES, IN_A_ROW, TOP, addScore, bestOf, faceFor, isComplete, removeLastScore, scoresFor, streakOf, swap, weakestPair } from './scores.js';
 import { MAX_BPM, MIN_BPM, playDrill, position } from './sound.js';
 import { strumGuide } from './strum.js';
 
@@ -12,13 +12,11 @@ export const stopDrill = () => { cancel(); cancel = () => {}; };
 export const drillLink = (song, [a, b]) =>
   `#/song/${song.number}/drill/${encodeURIComponent(a)}/${encodeURIComponent(b)}`;
 
-// F is hard early on, so every change with F can also be drilled with Fmaj7.
-const swap = (pair, from, to) => pair.map((c) => (c === from ? to : c));
 export function drillPairs(song) {
   return song.changes.flatMap((p) => (p.includes('F') ? [p, swap(p, 'F', 'Fmaj7')] : [p]));
 }
 
-export function drillScreen({ song, pair, progress, save, chordBox }) {
+export function drillScreen({ song, pair, progress, save, chordBox, unlocked, completed }) {
   const [a, b] = pair;
   const panel = h('section', { class: 'drill-panel' });
   const boxes = pair.map((name) => chordBox(name));
@@ -73,13 +71,15 @@ export function drillScreen({ song, pair, progress, save, chordBox }) {
 
   function tempoControl(metronome, strum) {
     const readout = h('output', {}, `${metronome.bpm} bpm`);
-    const step = (by) => () => {
-      metronome.bpm = Math.min(MAX_BPM, Math.max(MIN_BPM, metronome.bpm + by));
+    const setTo = (bpm) => {
+      metronome.bpm = Math.min(MAX_BPM, Math.max(MIN_BPM, bpm));
       readout.textContent = `${metronome.bpm} bpm`;
       save();
     };
+    const step = (by) => () => setTo(metronome.bpm + by);
     const tempo = h('div', { class: 'tempo', hidden: !strum && !metronome.on },
-      h('button', { onclick: step(-5) }, 'Slower'), readout, h('button', { onclick: step(5) }, 'Faster'));
+      h('button', { onclick: step(-5) }, 'Slower'), readout, h('button', { onclick: step(5) }, 'Faster'),
+      strum && h('button', { class: 'song-speed', onclick: () => setTo(song.bpm) }, `Use song speed: ${song.bpm} bpm`));
     if (strum) return tempo; // strumming in time always needs the beat
     const toggle = h('input', {
       type: 'checkbox', checked: metronome.on,
@@ -100,7 +100,7 @@ export function drillScreen({ song, pair, progress, save, chordBox }) {
     const recent = all.slice(-7);
     const best = faceFor(bestOf(all));
     return h('div', { class: 'history' },
-      h('p', { class: 'best' }, `Best ${best.face} ${best.label}`, isPassed(all) && h('span', { class: 'passed' }, '✓ Passed')),
+      h('p', { class: 'best' }, `Best ${best.face} ${best.label}`, isComplete(all) && h('span', { class: 'passed' }, '✓ Complete')),
       all.length > 1 && h('p', { class: 'recent' }, h('span', { class: 'muted' }, 'Lately, newest last'),
         h('span', { class: 'faces', role: 'img', 'aria-label': recent.map((s) => faceFor(s.rating).label).join(', ') },
           recent.map((s) => faceFor(s.rating).face).join(' '))));
@@ -172,8 +172,15 @@ export function drillScreen({ song, pair, progress, save, chordBox }) {
     const { rating } = all.at(-1);
     const { face, label } = faceFor(rating);
     const next = weakestPair(progress, song.changes);
+    const opened = unlocked();
+    const streak = streakOf(all);
+    const news = completed() ? `${song.title} is complete!`
+      : isComplete(all) ? 'This change is complete.'
+        : rating === TOP ? `${streak} in a row. ${IN_A_ROW - streak} more to complete this change.` : null;
     show('result',
-      h('p', { class: 'big-face', role: 'status' }, face, h('span', {}, rating === PASS ? 'Passed!' : label)),
+      h('p', { class: 'big-face', role: 'status' }, face, h('span', {}, label)),
+      news && h('p', { class: 'how news' }, news),
+      opened && h('a', { class: 'link-button unlocked', href: `#/song/${opened.number}` }, `🔓 Unlocked: ${opened.title}`),
       h('button', { class: 'primary', onclick: () => { stopDrill(); run(); } }, 'Go again'),
       tempoControl(progress.metronome, progress.drillMode === 'strum'),
       !next.every((c) => pair.includes(c)) && h('a', { class: 'link-button', href: drillLink(song, next) },

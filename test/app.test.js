@@ -8,7 +8,14 @@ import { extname } from 'node:path';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const chords = JSON.parse(readFileSync(new URL('../data/chords.json', import.meta.url)));
+const songs = JSON.parse(readFileSync(new URL('../data/songs.json', import.meta.url)));
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
+
+// Clears every song before this one, so it is open.
+const seed = (before) => JSON.stringify({ app: 'guitar-practice', version: 1, songs: {}, scores: Object.fromEntries(
+  songs.filter((s) => s.number < before && s.verified !== 'no').flatMap((s) => s.changes)
+    .map((p) => [[...p].sort().join('|'), [{ at: '2026-12-01T10:00:00.000Z', rating: 4 }]])) });
+const startAt = (p, before) => p.addInitScript((data) => { localStorage['guitar-practice'] ??= data; }, seed(before));
 
 let server, browser, page, base;
 const errors = [];
@@ -38,9 +45,12 @@ before(async () => {
     };
     Object.defineProperty(navigator, 'wakeLock', { value: { request } });
   });
+  page.setDefaultTimeout(4000);
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('response', (r) => r.status() >= 400 && errors.push(`${r.status()} ${r.url()}`));
   await page.goto(base);
+  await page.evaluate((data) => { localStorage['guitar-practice'] = data; }, seed(10));
+  await page.reload();
   await page.waitForSelector('.path');
 });
 after(async () => { await browser?.close(); server?.close(); });
@@ -92,7 +102,6 @@ test('every drawn chord box matches chords.json', async () => {
 });
 
 test('every song screen shows the right boxes, without sideways scrolling', async () => {
-  const songs = JSON.parse(readFileSync(new URL('../data/songs.json', import.meta.url)));
   for (const width of [390, 320, 844]) {
     await page.setViewportSize({ width, height: width === 844 ? 390 : 844 });
     for (const song of [null, ...songs.filter((s) => s.verified !== 'no')]) {
@@ -108,17 +117,46 @@ test('every song screen shows the right boxes, without sideways scrolling', asyn
   await page.setViewportSize({ width: 390, height: 844 });
 });
 
-test('status saves, survives a reload and moves the next song on', async () => {
-  await page.goto(`${base}#/song/1`);
-  await page.click('.picker span:text-is("Done")');
-  await page.goto(`${base}#/`);
-  await page.reload();
-  await page.waitForSelector('.row.next');
-  assert.match(await page.textContent('.row.next'), /Songbird/);
-  assert.match(await page.textContent('.path li:first-child .status'), /Done/);
+test('locked songs stay shut until the one before is cleared', async () => {
+  const p = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  p.setDefaultTimeout(4000);
+  p.on('pageerror', (e) => errors.push(e.message));
+  await p.clock.install();
+  await p.addInitScript(() => { delete globalThis.AudioContext; });
+  await p.goto(`${base}#/song/2`);
+  await p.waitForSelector('.path'); // a locked song's address leads back to the path
+  assert.match(await p.textContent('.row.next'), /Chasing Cars/);
+  assert.match(await p.textContent('.path li:nth-child(2)'), /Locked/);
+  for (const [a, b] of songs[0].changes) {
+    await p.goto(`${base}#/song/1/drill/${a}/${b}`);
+    await p.waitForSelector(`h1:text-is("${a} ↔ ${b}")`);
+    assert.equal(await p.isVisible('.unlocked'), false);
+    await p.click('.start');
+    await p.clock.fastForward(66000);
+    await p.click('.rating button:has-text("Cool")');
+  }
+  assert.match(await p.textContent('.unlocked'), /Unlocked: Songbird/);
+  await p.click('.unlocked');
+  await p.waitForSelector('h1:has-text("Songbird")');
+  assert.match(await p.textContent('.goal'), /0 of 1 changes at 😎 or better. Get them all to unlock A Bar Song/);
+  await p.click('.primary');
+  for (const [i, text] of [/1 in a row. 2 more/, /2 in a row. 1 more/, /Songbird is complete!/].entries()) {
+    await p.click(i ? 'button:text-is("Go again")' : '.start');
+    await p.clock.fastForward(66000);
+    await p.click('.rating button:has-text("Legend")');
+    assert.match(await p.textContent('.news'), text);
+  }
+  await p.goto(`${base}#/`);
+  await p.reload();
+  // Song 3 shares Em ↔ G with Songbird, so it has already started.
+  assert.deepEqual(await p.$$eval('.path .status', (els) => els.slice(0, 4).map((e) => e.textContent)),
+    ['😎 Cleared', '🤩 Complete', 'Learning', '🔒 Locked']);
+  await p.close();
 });
 
 test('export then import restores progress, and a bad file changes nothing', async () => {
+  await page.goto(`${base}#/`);
+  await page.waitForSelector('.path');
   const [download] = await Promise.all([page.waitForEvent('download'), page.click('button:text-is("Export")')]);
   const file = await download.path();
   await page.evaluate(() => localStorage.clear());
@@ -129,7 +167,7 @@ test('export then import restores progress, and a bad file changes nothing', asy
   await page.waitForSelector('text=Import failed');
   page.once('dialog', (d) => d.accept());
   await page.setInputFiles('input[type=file]', file);
-  await page.waitForSelector('.row.next:has-text("Songbird")');
+  await page.waitForSelector('.path li:nth-child(9) .cleared');
 });
 
 test('the screen stays awake on a song, and only there', async () => {
@@ -167,9 +205,10 @@ test('a chord box opens large and closes', async () => {
   await page.waitForSelector('dialog', { state: 'detached' });
 });
 
-test('a full drill: lead-in, 60 seconds, rating, best, pass, change it', async () => {
+test('a full drill: lead-in, 60 seconds, rating, best, change it', async () => {
   // Own page with a fake clock, so a minute takes no time.
   const p = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  p.setDefaultTimeout(4000);
   p.on('pageerror', (e) => errors.push(e.message));
   await p.clock.install();
   await p.addInitScript(() => { delete globalThis.AudioContext; }); // sound runs on real time
@@ -179,11 +218,12 @@ test('a full drill: lead-in, 60 seconds, rating, best, pass, change it', async (
     assert.equal(await p.getAttribute('.pair .now', 'data-chord'), 'Em');
     await p.clock.runFor(1000);
     assert.equal(await p.getAttribute('.pair .now', 'data-chord'), 'F');
-    await p.clock.runFor(58000);
+    await p.clock.fastForward(58000);
     assert.equal(await p.textContent('.clock'), '1');
     await p.clock.runFor(1100);
     await p.click(`.rating button:has-text("${label}")`);
   };
+  await startAt(p, 8);
   await p.goto(`${base}#/song/8/drill/Em/F`);
   assert.deepEqual(await p.$$eval('.pair figure', (els) => els.map((e) => e.dataset.chord)), ['Em', 'F']);
   assert.equal(await p.getAttribute('text=Drill it with Fmaj7', 'href'), '#/song/8/drill/Em/Fmaj7');
@@ -195,8 +235,8 @@ test('a full drill: lead-in, 60 seconds, rating, best, pass, change it', async (
   assert.match(await p.textContent('.big-face'), /Argh/);
   await p.click('text=Go again');
   await drill('Legend');
-  assert.match(await p.textContent('.big-face'), /Passed!/);
-  assert.match(await p.textContent('.best'), /Legend.*Passed/);
+  assert.match(await p.textContent('.news'), /1 in a row. 2 more/);
+  assert.match(await p.textContent('.best'), /Legend/);
   assert.equal(await p.getAttribute('.faces', 'aria-label'), 'Argh, Legend');
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await p.click('text=Tapped the wrong face');
@@ -218,23 +258,31 @@ test('a full drill: lead-in, 60 seconds, rating, best, pass, change it', async (
   assert.ok(await p.isVisible('.start'));
   await p.click('.start');
   await p.goto(`${base}#/song/8`);
-  await p.clock.runFor(70000);
+  await p.clock.fastForward(70000);
   assert.equal(await p.isVisible('.rating'), false);
-  assert.deepEqual(Object.keys(await p.evaluate(() => JSON.parse(localStorage['guitar-practice']).scores)), ['Em|F']);
+  const saved = await p.evaluate(() => JSON.parse(localStorage['guitar-practice']).scores);
+  assert.deepEqual([saved['Em|F'].length, saved['C|F']], [2, undefined]);
   await p.close();
 });
 
 test('strum along lights the chord and stroke in time, then asks for a rating', async () => {
   const p = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  p.setDefaultTimeout(4000);
   p.on('pageerror', (e) => errors.push(e.message));
   await p.clock.install();
   await p.addInitScript(() => { delete globalThis.AudioContext; });
+  await startAt(p, 6);
   await p.goto(`${base}#/song/6/drill/G/D`);
   assert.equal(await p.textContent('.strum-words'), 'Down, down, up, up, down, up');
   assert.match(await p.textContent('.strum-value'), /Eighth notes/);
   await p.click('text=Slower');
   await p.click('text=Faster');
   assert.equal(await p.textContent('.tempo output'), '60 bpm');
+  await p.click('.song-speed');
+  assert.equal(await p.textContent('.tempo output'), '76 bpm');
+  for (let i = 0; i < 9; i++) await p.click('text=Slower');
+  assert.equal(await p.textContent('.tempo output'), '40 bpm');
+  for (let i = 0; i < 4; i++) await p.click('text=Faster');
   await p.click('.start');
   assert.equal(await p.textContent('.cue'), 'Start on G');
   const state = () => p.evaluate(() => [document.querySelector('.pair .now').dataset.chord,
@@ -246,10 +294,10 @@ test('strum along lights the chord and stroke in time, then asks for a rating', 
   assert.deepEqual(await state(), ['G', 6, 'D next']);
   await p.clock.runFor(1000);
   assert.deepEqual(await state(), ['D', 0, 'Play D']);
-  await p.clock.runFor(56000);
+  await p.clock.fastForward(56000);
   assert.equal(await p.$$eval('.rating button', (els) => els.length), 5);
   await p.click('text=Skip');
-  assert.deepEqual(await p.evaluate(() => JSON.parse(localStorage['guitar-practice']).scores), {});
+  assert.equal(await p.evaluate(() => JSON.parse(localStorage['guitar-practice']).scores['D|G'].length), 1);
   await p.close();
 });
 

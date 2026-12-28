@@ -1,5 +1,5 @@
 export const MIN_BPM = 40;
-export const MAX_BPM = 120;
+export const MAX_BPM = 140;
 
 // Seconds from the start of the drill at which the metronome clicks.
 export function clickTimes(bpm, seconds) {

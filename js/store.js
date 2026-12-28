@@ -1,4 +1,4 @@
-import { PASS, ratingFromCount } from './scores.js';
+import { TOP, ratingFromCount } from './scores.js';
 import { STATUSES } from './songs.js';
 import { MAX_BPM, MIN_BPM } from './sound.js';
 
@@ -22,7 +22,7 @@ export function parseProgress(text) {
     if (!Array.isArray(list) || !list.length) throw bad;
     data.scores[pair] = list.map((s) => {
       const rating = Number.isInteger(s?.count) && s.count >= 0 ? ratingFromCount(s.count) : s?.rating;
-      if (!Number.isInteger(rating) || rating < 1 || rating > PASS || Number.isNaN(Date.parse(s.at))) throw bad;
+      if (!Number.isInteger(rating) || rating < 1 || rating > TOP || Number.isNaN(Date.parse(s.at))) throw bad;
       return { at: s.at, rating };
     });
   }
