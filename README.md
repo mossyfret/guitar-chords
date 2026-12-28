@@ -36,6 +36,8 @@ Edit `data/songs.json`:
 | `chords` | Shapes relative to the capo |
 | `changes` | Pairs of chords that follow each other in the song |
 | `verified` | `yes`, `simplified` (needs a `note`) or `no` (locked in the app) |
+| `strum` | Eight slots for 1 & 2 & 3 & 4 &: `D` down, `U` up, `-` nothing |
+| `strumBasis` | `chart` (timing published), `order` (strokes published, timing estimated) or `starter` (plain beats) |
 | `source` | Links to the charts checked |
 | `note`, `style` | Optional |
 

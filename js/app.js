@@ -1,5 +1,6 @@
 import { drawChord } from './chords.js';
 import { STATUSES, isReady, newChords, nextSong } from './songs.js';
+import { keepAwake } from './wake.js';
 import { load, parseProgress, save } from './store.js';
 
 const app = document.querySelector('#app');
@@ -23,8 +24,6 @@ function h(tag, props = {}, ...children) {
   el.append(...children.flat().filter((c) => c !== undefined && c !== false));
   return el;
 }
-
-const capoText = (song) => (song.capo ? `Capo ${song.capo}` : 'No capo');
 
 /* Path */
 
@@ -51,7 +50,7 @@ function pathRow(song, isNext) {
       h('strong', {}, song.title),
       h('span', { class: 'muted' }, song.artist)),
     h('span', { class: `status ${status}` },
-      isNext && status === 'new' ? 'Next' : ready || status !== 'new' ? STATUSES[status] : 'Not checked yet'),
+      status !== 'new' ? STATUSES[status] : isNext ? 'Next' : ready ? '' : 'Coming soon'),
   ];
   const cls = `row${isNext ? ' next' : ''}`;
   return h('li', {}, ready
@@ -108,16 +107,16 @@ function songScreen(song) {
       h('a', { class: 'back', href: '#/' }, '‹ Path'),
       h('h1', {}, `${song.number}. ${song.title}`),
       h('p', { class: 'muted' }, song.artist),
-      h('p', { class: 'capo' }, capoText(song))),
-    h('section', { class: 'grid', 'aria-label': 'Chords' }, cards),
-    h('p', { class: 'muted legend' },
-      'Fingers number as on violin: 1 index to 4 little. ○ open string, × don’t play. Tap a box to enlarge.'),
-    song.note && h('p', { class: 'note' },
-      song.verified === 'simplified' && h('strong', {}, 'Simplified. '), song.note),
+      song.capo > 0 && h('p', { class: 'capo' }, `Capo ${song.capo}`)),
     h('section', {},
       h('h2', {}, 'Changes in this song'),
-      h('ul', { class: 'changes' }, song.changes.map(([a, b]) => h('li', {}, `${a} ↔ ${b}`))),
-      h('button', { class: 'wide', disabled: true }, 'Timed drill: coming in stage 2')),
+      h('ul', { class: 'changes' }, song.changes.map(([a, b]) => h('li', {}, `${a} ↔ ${b}`)))),
+    h('section', { class: 'grid', 'aria-label': 'Chords' }, cards),
+    howToRead(),
+    strumming(song),
+    song.note && h('p', { class: 'note' },
+      song.verified === 'simplified' && h('strong', {}, 'Simplified. '), song.note),
+    h('button', { class: 'wide', disabled: true }, 'Timed drill: coming in stage 2'),
     statusPicker(song),
     h('details', {},
       h('summary', {}, 'Where these chords come from'),
@@ -128,6 +127,41 @@ function songScreen(song) {
       prev && h('a', { href: `#/song/${prev.number}` }, `‹ ${prev.title}`),
       next && isReady(next) && h('a', { href: `#/song/${next.number}` }, `${next.title} ›`)),
   ];
+}
+
+function howToRead() {
+  return h('details', {},
+    h('summary', {}, 'How to read the boxes'),
+    h('ul', {}, [
+      'The thick line at the top is the end of the fretboard. With a capo on, it is the capo.',
+      'Each row below it is one fret, starting at the first.',
+      'If a box starts higher up the neck, a label such as “5fr” beside it gives the fret of its top row.',
+      'The upright lines are the strings, with the thickest on the left.',
+      'Numbers are fingers: 1 index, 2 middle, 3 ring, 4 little.',
+      '○ means play the string open. × means skip it.',
+      'A bar across several strings means one finger presses them all.',
+      'Tap a box to enlarge it.',
+    ].map((line) => h('li', {}, line))));
+}
+
+const STRUM_BASIS = {
+  chart: 'From a published chart.',
+  order: 'Strokes from a published chart. The timing is an estimate, so check it against the recording.',
+  starter: 'A simple starter: one down strum on each beat.',
+};
+
+function strumming(song) {
+  const counts = ['1', '&', '2', '&', '3', '&', '4', '&'];
+  const strokes = [...song.strum];
+  const spoken = strokes.flatMap((s, i) => (s === '-' ? []
+    : `${s === 'D' ? 'down' : 'up'} on ${i % 2 ? `the and of ${counts[i - 1]}` : counts[i]}`)).join(', ');
+  return h('section', {},
+    h('h2', {}, 'Strumming'),
+    h('div', { class: 'strum', role: 'img', 'aria-label': spoken },
+      strokes.map((s, i) => h('div', { class: i % 2 ? 'off' : 'beat' },
+        h('span', { class: 'stroke' }, { D: '↓', U: '↑', '-': '' }[s]),
+        h('span', { class: 'count' }, counts[i])))),
+    h('p', { class: 'muted' }, STRUM_BASIS[song.strumBasis]));
 }
 
 function chordCard(name, flag) {
@@ -165,6 +199,7 @@ function render() {
   const number = Number(location.hash.match(/^#\/song\/(\d+)$/)?.[1]);
   const song = songs.find((s) => s.number === number && isReady(s));
   app.replaceChildren(...(song ? songScreen(song) : pathScreen()).filter(Boolean));
+  keepAwake(Boolean(song));
   document.title = song ? `${song.title} · Chord practice` : 'Chord practice';
 }
 

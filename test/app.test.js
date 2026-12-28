@@ -26,6 +26,18 @@ before(async () => {
   base = `http://127.0.0.1:${server.address().port}/repo/`;
   browser = await chromium.launch();
   page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  // Headless Chromium can't dim a screen, so count the locks instead.
+  await page.addInitScript(() => {
+    globalThis.held = 0;
+    const request = async () => {
+      const lock = new EventTarget();
+      globalThis.held++;
+      lock.release = async () => { globalThis.held--; lock.dispatchEvent(new Event('release')); };
+      globalThis.lastLock = lock;
+      return lock;
+    };
+    Object.defineProperty(navigator, 'wakeLock', { value: { request } });
+  });
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('response', (r) => r.status() >= 400 && errors.push(`${r.status()} ${r.url()}`));
   await page.goto(base);
@@ -118,6 +130,33 @@ test('export then import restores progress, and a bad file changes nothing', asy
   page.once('dialog', (d) => d.accept());
   await page.setInputFiles('input[type=file]', file);
   await page.waitForSelector('.row.next:has-text("Songbird")');
+});
+
+test('the screen stays awake on a song, and only there', async () => {
+  const held = (n) => page.waitForFunction((want) => globalThis.held === want, n, { timeout: 3000 });
+  await page.goto(`${base}#/song/2`);
+  await held(1);
+  await page.goto(`${base}#/song/3`);
+  await page.waitForSelector('h1:has-text("Tipsy")');
+  await held(1);
+  // The browser drops the lock when you switch apps. It must come back when you return.
+  await page.evaluate(() => globalThis.lastLock.release());
+  await held(0);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await held(1);
+  await page.goto(`${base}#/`);
+  await held(0);
+});
+
+test('capo shows only when needed, and changes sit above the boxes', async () => {
+  await page.goto(`${base}#/song/1`);
+  await page.waitForSelector('h1:has-text("Chasing Cars")');
+  assert.doesNotMatch(await page.textContent('#app'), /capo \d|no capo/i);
+  await page.goto(`${base}#/song/8`);
+  await page.waitForSelector('.capo:text-is("Capo 2")');
+  const [changes, grid] = await page.$$eval('.changes, .grid', (els) => els.map((e) => e.getBoundingClientRect().top));
+  assert.ok(changes < grid);
+  assert.equal(await page.$$eval('.stroke', (els) => els.map((e) => e.textContent || '-').join('')), '↓-↓--↑↓↑');
 });
 
 test('a chord box opens large and closes', async () => {

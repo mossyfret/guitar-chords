@@ -18,7 +18,7 @@ button, .buttons a, .primary {
 }
 button:disabled { color: var(--muted); border-style: dashed; cursor: default; }
 .primary { display: block; margin: 16px 0; background: var(--accent); border-color: var(--accent); color: #000; }
-.wide { width: 100%; }
+.wide { width: 100%; margin-top: 16px; }
 .buttons { display: flex; gap: 12px; margin: 16px 0; }
 .buttons > * { flex: 1; min-width: 0; text-align: center; }
 
@@ -46,8 +46,14 @@ button:disabled { color: var(--muted); border-style: dashed; cursor: default; }
 .fresh .flag { background: var(--accent); border-color: var(--accent); color: #000; }
 .box svg { display: block; width: 100%; max-height: 62vh; }
 .note { margin: 16px 0; padding: 12px 14px; background: var(--panel); border-radius: 10px; }
-.changes { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 0 0 12px; padding: 0; }
-.changes li { padding: 6px 12px; border: 2px solid var(--line); border-radius: 8px; font-weight: 700; }
+.changes { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0; padding: 0; }
+.changes li { padding: 3px 9px; font-size: 1rem; border: 2px solid var(--line); border-radius: 8px; font-weight: 700; }
+.strum { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); padding: 10px 4px; background: var(--panel); border: 2px solid var(--line); border-radius: 10px; text-align: center; }
+.stroke, .count { display: block; }
+.stroke { height: 3.25rem; font-size: clamp(1.75rem, 11vw, 2.75rem); line-height: 3.25rem; font-weight: 800; }
+.count { font-size: 1.25rem; font-weight: 700; }
+.off .count { color: var(--muted); font-weight: 400; }
+details li { margin: 6px 0; }
 
 .picker { display: flex; margin: 28px 0; padding: 0; border: 0; }
 .picker legend { font-size: 1.25rem; font-weight: 700; margin-bottom: 8px; padding: 0; }

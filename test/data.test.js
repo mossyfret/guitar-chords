@@ -81,6 +81,8 @@ test('30 songs in order, and every ready song has drawable chords, sources and r
     assert.ok(['yes', 'simplified', 'no'].includes(s.verified), s.title);
     if (!isReady(s)) continue;
     assert.ok(s.source.length, s.title);
+    assert.match(s.strum, /^([D-][DU-]){4}$/, `${s.title}: strum`);
+    assert.ok(['chart', 'order', 'starter'].includes(s.strumBasis), s.title);
     if (s.verified === 'simplified') assert.ok(s.note, s.title);
     s.chords.forEach((c) => assert.ok(chords[c], `${s.title}: ${c}`));
     assert.deepEqual([...new Set(s.changes.flat())].sort(), [...s.chords].sort(), s.title);
