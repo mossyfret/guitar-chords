@@ -58,8 +58,10 @@ Pages serves over HTTPS, which installing to a phone requires.
 
 ## Drills
 
-- **Strum along:** the song's strumming pattern, one bar per chord, with the current chord and stroke lit. Not scored.
-- **Speed test:** one strum, switch, repeat. You count clean switches and enter the total. 60 is a pass.
+- **Strum along:** the song's strumming pattern, one bar per chord, with the current chord and stroke lit.
+- **Quick switches:** one strum, switch, repeat.
+
+After 60 seconds, rate it with one of five faces. The top face passes the change.
 
 ## Your progress
 

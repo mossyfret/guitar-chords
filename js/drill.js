@@ -1,8 +1,7 @@
 import { h } from './dom.js';
-import { MAX_COUNT, PASS, addScore, bestOf, isPassed, removeLastScore, scoresFor, slowestPair } from './scores.js';
-import { MAX_BPM, MIN_BPM, clickTimes, playDrill, position } from './sound.js';
+import { FACES, PASS, addScore, bestOf, faceFor, isPassed, removeLastScore, scoresFor, weakestPair } from './scores.js';
+import { MAX_BPM, MIN_BPM, playDrill, position } from './sound.js';
 import { strumGuide } from './strum.js';
-import { trendChart } from './trend.js';
 
 const LEAD_IN = 5;
 const SECONDS = 60;
@@ -50,18 +49,16 @@ export function drillScreen({ song, pair, progress, save, chordBox }) {
       strum && strumGuide(song.strum),
       h('p', { class: 'how' }, strum
         ? `Play the whole pattern on ${a}, then the whole pattern on ${b}, and keep swapping. The lit box shows which chord to play.`
-        : `Strum ${a} once, switch, strum ${b} once, switch back. Go as fast as you can cleanly.`),
-      !strum && h('p', { class: 'how' }, h('strong', {}, 'Count your switches in your head. '),
-        `${a} to ${b} is 1, back to ${a} is 2. Skip any that buzz. When the time is up, type in your total. ${PASS} is a pass.`),
+        : `Strum ${a} once, switch, strum ${b} once, switch back. Go as fast as you can without buzzing.`),
       h('button', { class: 'primary start', onclick: run }, `Start ${SECONDS} seconds`),
       h('p', { class: 'muted' }, `You get ${LEAD_IN} seconds to pick up your guitar.`),
       tempoControl(metronome, strum),
-      hardChordOffer(), !strum && history());
+      hardChordOffer(), history());
   }
 
   function modePicker() {
     return h('fieldset', { class: 'picker modes' }, h('legend', { class: 'sr-only' }, 'Drill type'),
-      [['strum', 'Strum along'], ['speed', 'Speed test']].map(([value, text]) => h('label', {},
+      [['strum', 'Strum along'], ['speed', 'Quick switches']].map(([value, text]) => h('label', {},
         h('input', {
           type: 'radio', name: 'mode', value, checked: progress.drillMode === value,
           onchange: () => {
@@ -88,8 +85,7 @@ export function drillScreen({ song, pair, progress, save, chordBox }) {
       type: 'checkbox', checked: metronome.on,
       onchange: () => { metronome.on = toggle.checked; tempo.hidden = !metronome.on; save(); },
     });
-    return [h('label', { class: 'switch' }, toggle, 'Metronome: switch on every click'), tempo,
-      h('p', { class: 'muted' }, `With the metronome on, you need 65 bpm or faster to reach ${PASS}.`)];
+    return [h('label', { class: 'switch' }, toggle, 'Metronome: switch on every click'), tempo];
   }
 
   function hardChordOffer() {
@@ -101,15 +97,13 @@ export function drillScreen({ song, pair, progress, save, chordBox }) {
   function history() {
     const all = scores();
     if (!all.length) return null;
-    const change = all.length > 1 && all.at(-1).count - all.at(-2).count;
+    const recent = all.slice(-7);
+    const best = faceFor(bestOf(all));
     return h('div', { class: 'history' },
-      h('p', { class: 'best' }, `Best ${bestOf(all)}`, isPassed(all) && h('span', { class: 'passed' }, '✓ Passed')),
-      all.length > 1 && h('p', { class: 'muted' },
-        change === 0 ? 'Same as last time' : `${change > 0 ? 'Up' : 'Down'} ${Math.abs(change)} on the time before`),
-      all.length > 1 && trendChart(all),
-      h('details', {}, h('summary', {}, 'All scores'),
-        h('ol', { class: 'scores', reversed: true }, all.toReversed().map((s) =>
-          h('li', {}, `${s.count} on ${new Date(s.at).toLocaleDateString()}`)))));
+      h('p', { class: 'best' }, `Best ${best.face} ${best.label}`, isPassed(all) && h('span', { class: 'passed' }, '✓ Passed')),
+      all.length > 1 && h('p', { class: 'recent' }, h('span', { class: 'muted' }, 'Lately, newest last'),
+        h('span', { class: 'faces', role: 'img', 'aria-label': recent.map((s) => faceFor(s.rating).label).join(', ') },
+          recent.map((s) => faceFor(s.rating).face).join(' '))));
   }
 
   function run() {
@@ -139,7 +133,7 @@ export function drillScreen({ song, pair, progress, save, chordBox }) {
         clearInterval(timer);
         cancel = sound.stop; // let the end beeps play out
         navigator.vibrate?.([200, 100, 200]);
-        if (strum) strummed(); else enter();
+        rate();
         return;
       }
       const lead = elapsed < 0;
@@ -164,57 +158,31 @@ export function drillScreen({ song, pair, progress, save, chordBox }) {
     tick();
   }
 
-  function strummed() {
-    const again = () => { stopDrill(); run(); };
-    show('strummed',
-      h('p', { class: 'cue', role: 'status' }, 'Time’s up'),
-      h('p', { class: 'how' }, 'Did every switch land on the beat? Go faster. If not, go slower.'),
-      h('button', { class: 'primary', onclick: again }, 'Go again'),
-      tempoControl(progress.metronome, true),
-      h('button', { class: 'wide', onclick: () => { stopDrill(); progress.drillMode = 'speed'; save(); ready(); } }, 'Try the speed test'));
-  }
-
-  function enter() {
-    const input = h('input', {
-      type: 'number', inputmode: 'numeric', min: 0, max: MAX_COUNT, step: 1, required: true, id: 'count', 'aria-describedby': 'count-help',
-    });
-    show('enter',
-      h('form', {
-        class: 'entry',
-        onsubmit: (e) => {
-          e.preventDefault();
-          addScore(progress, a, b, Number(input.value));
-          save();
-          result();
-        },
-      },
-      h('label', { for: 'count' }, 'How many clean switches?'),
-      h('p', { class: 'muted', id: 'count-help' }, `${a} to ${b} is 1, back to ${a} is 2. Lost count? Put your best guess.`,
-        progress.metronome.on && ` The metronome clicked for ${clickTimes(progress.metronome.bpm, SECONDS).length - 1} switches, so take off the ones you missed.`),
-      input,
-      h('button', { class: 'primary' }, 'Save')),
-      h('button', { class: 'wide', onclick: () => { stopDrill(); ready(); } }, 'Don’t save'));
-    input.focus();
+  function rate() {
+    show('rate',
+      h('p', { class: 'cue', role: 'status' }, 'How did the switches feel?'),
+      h('div', { class: 'rating' }, FACES.map(({ face, label }, i) => h('button', {
+        onclick: () => { addScore(progress, a, b, i + 1); save(); result(); },
+      }, h('span', { class: 'face', 'aria-hidden': 'true' }, face), label))),
+      h('button', { class: 'wide', onclick: () => { stopDrill(); ready(); } }, 'Skip'));
   }
 
   function result() {
     const all = scores();
-    const { count } = all.at(-1);
-    const earlier = bestOf(all.slice(0, -1));
-    const next = slowestPair(progress, song.changes);
-    const headline = count >= PASS && !(earlier >= PASS) ? 'Passed!'
-      : earlier !== null && count > earlier ? 'New best' : 'Saved';
+    const { rating } = all.at(-1);
+    const { face, label } = faceFor(rating);
+    const next = weakestPair(progress, song.changes);
     show('result',
-      h('p', { class: 'cue', role: 'status' }, headline),
-      h('p', { class: 'clock' }, String(count)),
+      h('p', { class: 'big-face', role: 'status' }, face, h('span', {}, rating === PASS ? 'Passed!' : label)),
       h('button', { class: 'primary', onclick: () => { stopDrill(); run(); } }, 'Go again'),
+      tempoControl(progress.metronome, progress.drillMode === 'strum'),
       !next.every((c) => pair.includes(c)) && h('a', { class: 'link-button', href: drillLink(song, next) },
         `Next: ${next.join(' ↔ ')}`),
       history(),
       h('button', {
         class: 'wide',
-        onclick: () => { removeLastScore(progress, a, b); save(); stopDrill(); ready(); },
-      }, 'Wrong number? Delete this score'));
+        onclick: () => { removeLastScore(progress, a, b); save(); rate(); },
+      }, 'Tapped the wrong face? Change it'));
   }
 
   ready();

@@ -167,13 +167,13 @@ test('a chord box opens large and closes', async () => {
   await page.waitForSelector('dialog', { state: 'detached' });
 });
 
-test('a full drill: lead-in, 60 seconds, score, best, pass, undo', async () => {
+test('a full drill: lead-in, 60 seconds, rating, best, pass, change it', async () => {
   // Own page with a fake clock, so a minute takes no time.
   const p = await browser.newPage({ viewport: { width: 390, height: 844 } });
   p.on('pageerror', (e) => errors.push(e.message));
   await p.clock.install();
   await p.addInitScript(() => { delete globalThis.AudioContext; }); // sound runs on real time
-  const drill = async (count) => {
+  const drill = async (label) => {
     await p.clock.runFor(5050);
     assert.equal(await p.textContent('.cue'), 'Play Em');
     assert.equal(await p.getAttribute('.pair .now', 'data-chord'), 'Em');
@@ -182,33 +182,33 @@ test('a full drill: lead-in, 60 seconds, score, best, pass, undo', async () => {
     await p.clock.runFor(58000);
     assert.equal(await p.textContent('.clock'), '1');
     await p.clock.runFor(1100);
-    assert.match(await p.textContent('#count-help'), /Em to F is 1, back to Em is 2.*clicked for 59/);
-    await p.fill('#count', String(count));
-    await p.click('button:text-is("Save")');
+    await p.click(`.rating button:has-text("${label}")`);
   };
   await p.goto(`${base}#/song/8/drill/Em/F`);
   assert.deepEqual(await p.$$eval('.pair figure', (els) => els.map((e) => e.dataset.chord)), ['Em', 'F']);
   assert.equal(await p.getAttribute('text=Drill it with Fmaj7', 'href'), '#/song/8/drill/Em/Fmaj7');
-  await p.click('.modes span:text-is("Speed test")');
+  await p.click('.modes span:text-is("Quick switches")');
   await p.check('.switch input');
   await p.click('.start');
   assert.equal(await p.textContent('.clock'), '5');
-  await drill(35);
-  assert.equal(await p.textContent('.clock'), '35');
+  await drill('Argh');
+  assert.match(await p.textContent('.big-face'), /Argh/);
   await p.click('text=Go again');
-  await drill(60);
-  assert.equal(await p.textContent('.cue'), 'Passed!');
-  assert.match(await p.textContent('.best'), /Best 60.*Passed/);
-  assert.match(await p.textContent('.history'), /Up 25/);
-  assert.equal(await p.$$eval('.trend-dot', (els) => els.length), 2);
+  await drill('Legend');
+  assert.match(await p.textContent('.big-face'), /Passed!/);
+  assert.match(await p.textContent('.best'), /Legend.*Passed/);
+  assert.equal(await p.getAttribute('.faces', 'aria-label'), 'Argh, Legend');
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-  await p.click('text=Delete this score');
-  assert.match(await p.textContent('.best'), /Best 35$/);
+  await p.click('text=Tapped the wrong face');
+  await p.setViewportSize({ width: 320, height: 640 });
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await p.click('.rating button:has-text("Cool")');
+  assert.equal(await p.getAttribute('.faces', 'aria-label'), 'Argh, Cool');
 
   // Saved, and shown against the change on the song screen.
   await p.goto(`${base}#/song/8`);
   await p.reload();
-  assert.match(await p.textContent('.changes a:has-text("Em ↔ F")'), /35/);
+  assert.equal(await p.getAttribute('.changes a:has-text("Em ↔ F") span', 'aria-label'), 'best: Cool');
 
   // Stopping, or leaving mid-drill, saves nothing.
   await p.goto(`${base}#/song/8/drill/F/C`);
@@ -219,12 +219,12 @@ test('a full drill: lead-in, 60 seconds, score, best, pass, undo', async () => {
   await p.click('.start');
   await p.goto(`${base}#/song/8`);
   await p.clock.runFor(70000);
-  assert.equal(await p.isVisible('#count'), false);
+  assert.equal(await p.isVisible('.rating'), false);
   assert.deepEqual(Object.keys(await p.evaluate(() => JSON.parse(localStorage['guitar-practice']).scores)), ['Em|F']);
   await p.close();
 });
 
-test('strum along lights the chord and stroke in time, and keeps no score', async () => {
+test('strum along lights the chord and stroke in time, then asks for a rating', async () => {
   const p = await browser.newPage({ viewport: { width: 390, height: 844 } });
   p.on('pageerror', (e) => errors.push(e.message));
   await p.clock.install();
@@ -247,7 +247,8 @@ test('strum along lights the chord and stroke in time, and keeps no score', asyn
   await p.clock.runFor(1000);
   assert.deepEqual(await state(), ['D', 0, 'Play D']);
   await p.clock.runFor(56000);
-  assert.equal(await p.textContent('.cue'), 'Time’s up');
+  assert.equal(await p.$$eval('.rating button', (els) => els.length), 5);
+  await p.click('text=Skip');
   assert.deepEqual(await p.evaluate(() => JSON.parse(localStorage['guitar-practice']).scores), {});
   await p.close();
 });

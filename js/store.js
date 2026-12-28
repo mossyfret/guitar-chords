@@ -1,4 +1,4 @@
-import { MAX_COUNT } from './scores.js';
+import { PASS, ratingFromCount } from './scores.js';
 import { STATUSES } from './songs.js';
 import { MAX_BPM, MIN_BPM } from './sound.js';
 
@@ -18,9 +18,13 @@ export function parseProgress(text) {
   data.scores ??= {};
   if (typeof data.scores !== 'object') throw new Error('Bad scores');
   for (const [pair, list] of Object.entries(data.scores)) {
-    const ok = Array.isArray(list) && list.length > 0 && list.every((s) => Number.isInteger(s?.count)
-      && s.count >= 0 && s.count <= MAX_COUNT && !Number.isNaN(Date.parse(s.at)));
-    if (!ok) throw new Error(`Bad scores for ${pair}`);
+    const bad = new Error(`Bad scores for ${pair}`);
+    if (!Array.isArray(list) || !list.length) throw bad;
+    data.scores[pair] = list.map((s) => {
+      const rating = Number.isInteger(s?.count) && s.count >= 0 ? ratingFromCount(s.count) : s?.rating;
+      if (!Number.isInteger(rating) || rating < 1 || rating > PASS || Number.isNaN(Date.parse(s.at))) throw bad;
+      return { at: s.at, rating };
+    });
   }
   if (data.drillMode !== undefined && !['strum', 'speed'].includes(data.drillMode)) throw new Error('Bad drill mode');
   const m = data.metronome;

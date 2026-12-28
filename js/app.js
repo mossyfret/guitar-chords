@@ -1,7 +1,7 @@
 import { drawChord } from './chords.js';
 import { h } from './dom.js';
 import { drillLink, drillPairs, drillScreen, stopDrill } from './drill.js';
-import { bestOf, isPassed, scoresFor, slowestPair } from './scores.js';
+import { bestOf, faceFor, isPassed, scoresFor, weakestPair } from './scores.js';
 import { STATUSES, isReady, newChords, nextSong } from './songs.js';
 import { strumGuide } from './strum.js';
 import { keepAwake } from './wake.js';
@@ -94,7 +94,7 @@ function songScreen(song) {
     const card = chordCard(name, fresh.includes(name) ? 'New' : undefined);
     return name === 'F' ? [card, chordCard('Fmaj7', 'Easier than F')] : [card];
   });
-  const slowest = slowestPair(progress, song.changes);
+  const weakest = weakestPair(progress, song.changes);
   const prev = songs.find((s) => s.number === song.number - 1);
   const next = songs.find((s) => s.number === song.number + 1);
   return [
@@ -107,7 +107,7 @@ function songScreen(song) {
       h('h2', {}, 'Changes in this song'),
       h('ul', { class: 'changes' }, song.changes.map((pair) => changeLink(song, pair)))),
     h('section', { class: 'grid', 'aria-label': 'Chords' }, cards),
-    h('a', { class: 'primary', href: drillLink(song, slowest) }, `Drill ${slowest.join(' ↔ ')}`),
+    h('a', { class: 'primary', href: drillLink(song, weakest) }, `Drill ${weakest.join(' ↔ ')}`),
     howToRead(),
     strumming(song),
     song.note && h('p', { class: 'note' },
@@ -155,8 +155,9 @@ function strumming(song) {
 function changeLink(song, pair) {
   const scores = scoresFor(progress, ...pair);
   return h('li', {}, h('a', { href: drillLink(song, pair) }, pair.join(' ↔ '),
-    scores.length > 0 && h('span', { class: isPassed(scores) ? 'passed' : 'muted' },
-      `${isPassed(scores) ? '✓ ' : ''}${bestOf(scores)}`)));
+    scores.length > 0 && h('span', {
+      role: 'img', 'aria-label': `best: ${faceFor(bestOf(scores)).label}${isPassed(scores) ? ', passed' : ''}`,
+    }, faceFor(bestOf(scores)).face)));
 }
 
 function drillFor(song, names) {
