@@ -4,7 +4,7 @@ import { drillLink, drillPairs, drillScreen, stopDrill } from './drill.js';
 import { IN_A_ROW, bestOf, faceFor, isCleared, isComplete, scoresFor, streakOf, weakestPair } from './scores.js';
 import { isOpen, isReady, newChords, nextSong, songCleared, songComplete } from './songs.js';
 import { goOffline } from './offline.js';
-import { isSixEight, strumGuide } from './strum.js';
+import { isSixEight, strumGuide, tempoLine } from './strum.js';
 import { nextStep, planFor, playScreen, stopPlay, todayScreen } from './today.js';
 import { keepAwake } from './wake.js';
 import { load, parseProgress, save, unsaved } from './store.js';
@@ -127,7 +127,7 @@ function songScreen(song) {
       h('p', { class: 'muted' }, song.artist, song.style === 'fingerpicking' && ' · fingerpicking'),
       setUp(song)),
     h('section', {},
-      h('h2', {}, 'Changes in this song'),
+      h('h2', {}, 'Chord changes in this song'),
       h('ul', { class: 'changes' }, song.changes.map((pair) => changeLink(song, pair))),
       h('p', { class: 'muted goal' }, goalText(song))),
     h('section', { class: 'grid', 'aria-label': 'Chords' }, songCards(song)),
@@ -160,13 +160,13 @@ function howToRead() {
   return h('details', {},
     h('summary', {}, 'How to read the boxes'),
     h('ul', {}, [
-      'The thick line at the top is the end of the fretboard. With a capo on, it is the capo.',
+      'The thick line at the top is the nut (the end of the fretboard). With a capo on, it is the capo.',
       'Each row below it is one fret, starting at the first.',
       'If a box starts higher up the neck, a label such as “5fr” beside it gives the fret of its top row.',
       'The upright lines are the strings, with the thickest on the left.',
       'Numbers are fingers: 1 index, 2 middle, 3 ring, 4 little.',
-      '○ means play the string open. × means skip it.',
-      'A bar across several strings means one finger presses them all.',
+      '○ is an open string: play it without pressing. × is a muted string: skip it.',
+      'A bar across several strings is a barre: one finger presses them all.',
       'Tap a box to enlarge it.',
     ].map((line) => h('li', {}, line))));
 }
@@ -174,16 +174,16 @@ function howToRead() {
 const STRUM_BASIS = {
   chart: 'From a published chart.',
   order: 'Strokes from a published chart. The timing is an estimate, so check it against the recording.',
-  starter: 'A simple starter: one down strum on each beat.',
+  starter: 'A simple starter: one downstroke on each beat.',
 };
 
 function strumming(song) {
   return h('section', {},
-    h('h2', {}, 'Strumming'),
+    h('h2', {}, 'Strumming pattern'),
     song.style === 'fingerpicking' && h('p', { class: 'muted' }, 'The record is fingerpicked. Strum it until the changes are solid.'),
     strumGuide(song.strum),
-    h('p', { class: 'muted' }, song.strumBasis === 'starter' && isSixEight(song.strum) ? 'A simple starter: even down strums.' : STRUM_BASIS[song.strumBasis]),
-    h('p', {}, 'Song speed: ', h('strong', {}, `about ${song.bpm} bpm`), isSixEight(song.strum) && ', with three strums to a beat'));
+    h('p', { class: 'muted' }, song.strumBasis === 'starter' && isSixEight(song.strum) ? 'A simple starter: even downstrokes.' : STRUM_BASIS[song.strumBasis]),
+    tempoLine(song));
 }
 
 function changeLink(song, pair) {

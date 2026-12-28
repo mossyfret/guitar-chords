@@ -3,7 +3,7 @@ import { h } from './dom.js';
 import { pairKey, rankOf, scoresFor } from './scores.js';
 import { isOpen, isReady, newChords, nextSong } from './songs.js';
 import { playDrill } from './sound.js';
-import { strumGuide } from './strum.js';
+import { strumGuide, tempoLine } from './strum.js';
 
 const ROUNDS = 4; // one-minute drills in a five-minute block, leaving time to set up and rate
 const PLAY_SECONDS = 300;
@@ -148,7 +148,7 @@ export function playScreen({ song, plan, save, chordBoxes, extras }) {
       extras),
     panel,
     h('section', { class: 'grid', 'aria-label': 'Chords' }, chordBoxes),
-    h('section', {}, h('h2', {}, 'Strumming'), strumGuide(song.strum),
-      h('p', {}, 'Song speed: ', h('strong', {}, `about ${song.bpm} bpm`))),
+    h('section', {}, h('h2', {}, 'Strumming pattern'), strumGuide(song.strum),
+      tempoLine(song)),
   ];
 }

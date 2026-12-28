@@ -81,7 +81,7 @@ export function drillScreen({ song, pair, progress, save, chordBox, unlocked, co
     const step = (by) => () => setTo(metronome.bpm + by);
     const tempo = h('div', { class: 'tempo', hidden: !strum && !metronome.on },
       h('button', { onclick: step(-5) }, 'Slower'), readout, h('button', { onclick: step(5) }, 'Faster'),
-      strum && h('button', { class: 'song-speed', onclick: () => setTo(song.bpm) }, `Use song speed: ${song.bpm} bpm`));
+      strum && h('button', { class: 'song-speed', onclick: () => setTo(song.bpm) }, `Use song tempo: ${song.bpm} bpm`));
     if (strum) return tempo; // strumming in time always needs the beat
     const toggle = h('input', {
       type: 'checkbox', checked: metronome.on,

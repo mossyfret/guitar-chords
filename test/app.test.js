@@ -328,7 +328,7 @@ test('strum along lights the chord and stroke in time, then asks for a rating', 
   await startAt(p, 6);
   await p.goto(`${base}#/song/6/drill/G/D`);
   assert.equal(await p.textContent('.strum-words'), 'Down, down, up, up, down, up');
-  assert.match(await p.textContent('.strum-value'), /Eighth notes/);
+  assert.match(await p.textContent('.strum-value'), /Time signature: 4\/4.*eighth notes/);
   await p.click('text=Slower');
   await p.click('text=Faster');
   assert.equal(await p.textContent('.tempo output'), '60 bpm');

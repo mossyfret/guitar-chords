@@ -9,7 +9,7 @@ import { clickTimes, position } from '../js/sound.js';
 import { buildSw } from '../scripts/build-sw.js';
 import { localDate, nextStep, planFor, steps } from '../js/today.js';
 import { unsaved } from '../js/store.js';
-import { noteValue, strumWords } from '../js/strum.js';
+import { noteValue, strumWords, timeSignature } from '../js/strum.js';
 
 const read = (p) => JSON.parse(readFileSync(new URL(p, import.meta.url)));
 const songs = read('../data/songs.json');
@@ -255,7 +255,8 @@ test('switch timing: one bar per chord when strumming, one beat in the speed tes
 test('6/8 songs count six strums in two beats', () => {
   const at = (t) => { const p = position(t, 60, 2, 3, 6); return [p.chord, p.slot]; };
   assert.deepEqual([0, 0.34, 1, 1.7, 2, 3].map(at), [[0, 0], [0, 1], [0, 3], [0, 5], [1, 0], [1, 3]]);
-  assert.match(noteValue('DDDDDD'), /6\/8/);
+  assert.match(timeSignature('DDDDDD'), /^6\/8/);
+  assert.match(timeSignature('D-D-D-D-'), /^4\/4/);
 });
 
 test('Wonderwall keeps two fingers planted', () => {
@@ -315,6 +316,6 @@ test('sw.js is up to date (npm run build:sw)', () => {
 test('strum patterns read as words and note values', () => {
   assert.equal(strumWords('D-DU-UDU'), 'Down, down, up, up, down, up');
   assert.equal(strumWords('DDDDDDDD'), 'Down ×8');
-  assert.match(noteValue('D---D-DU'), /^Eighth/);
-  assert.match(noteValue('D-D-D-D-'), /^Quarter/);
+  assert.match(noteValue('D---D-DU'), /^eighth/);
+  assert.match(noteValue('D-D-D-D-'), /^quarter/);
 });

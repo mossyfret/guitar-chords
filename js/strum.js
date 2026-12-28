@@ -13,15 +13,23 @@ export function strumWords(pattern) {
 }
 
 export const noteValue = (pattern) => (isSixEight(pattern)
-  ? 'Six even strums to a bar (6/8). Lean on 1 and 4'
+  ? 'eighth notes, or quavers (three strums on each beat). Accent 1 and 4: play them louder'
   : [...pattern].some((s, i) => i % 2 && s !== '-')
-  ? 'Eighth notes (quavers): your hand moves twice per beat'
-  : 'Quarter notes (crotchets): one strum per beat');
+  ? 'eighth notes, or quavers (your hand moves twice on each beat)'
+  : 'quarter notes, or crotchets (one strum on each beat)');
+
+export const timeSignature = (pattern) => (isSixEight(pattern)
+  ? '6/8 (six eighth notes to a bar, felt as two beats)'
+  : '4/4 (four beats to a bar)');
+
+export const tempoLine = (song) => h('p', {}, h('strong', {}, 'Tempo: '), `about ${song.bpm} bpm (beats per minute)`);
 
 export function strumGuide(pattern) {
   return h('div', { class: 'strum-guide' },
     h('p', { class: 'strum-words' }, strumWords(pattern)),
-    h('p', { class: 'muted strum-value' }, noteValue(pattern)),
+    h('div', { class: 'strum-value' },
+      h('p', {}, h('strong', {}, 'Time signature: '), timeSignature(pattern)),
+      h('p', {}, h('strong', {}, 'Rhythm: '), noteValue(pattern))),
     h('div', { class: `strum${isSixEight(pattern) ? ' six' : ''}`, 'aria-hidden': 'true' }, [...pattern].map((s, i) =>
       h('div', { class: i % slotsPerBeat(pattern) ? 'off' : 'beat' },
         h('span', { class: 'stroke' }, { D: '↓', U: '↑', '-': '' }[s]),
