@@ -2,6 +2,10 @@
 
 A static web app for working through 43 guitar songs in order. Plain HTML, CSS and JavaScript, with no build step.
 
+## How songs unlock
+
+A song opens when every change in the songs before it has been rated 😎 or better. A later song opens early, as a bonus, once cleared songs have used all its chords. Bonus songs never change what comes next on the path. The rules are in `js/songs.js`.
+
 ## Run it
 
 ```

@@ -154,6 +154,40 @@ test('locked songs stay shut until the one before is cleared', async () => {
   await p.close();
 });
 
+test('bonus songs open early, from the drill, the path and the song', async () => {
+  const p = await browser.newPage({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+  p.setDefaultTimeout(4000);
+  p.on('pageerror', (e) => errors.push(e.message));
+  await p.clock.install();
+  await p.addInitScript(() => { delete globalThis.AudioContext; });
+  await startAt(p, 12);
+  await p.goto(`${base}#/song/42`);
+  await p.waitForSelector('.path'); // still locked before song 12 is cleared
+  const twelve = songs[11];
+  for (const [a, b] of twelve.changes) {
+    await p.goto(`${base}#/song/12/drill/${a}/${b}`);
+    await p.waitForSelector(`h1:text-is("${a} ↔ ${b}")`);
+    await p.click('.start');
+    await p.clock.fastForward(66000);
+    await p.click('.rating button:has-text("Cool")');
+  }
+  assert.match(await p.textContent('.unlocked'), /Have You Ever Seen The Rain/);
+  assert.deepEqual(await p.$$eval('.bonus-open', (els) => els.map((e) => e.textContent)), ['🎁 Bonus: Superlove', '🎁 Bonus: What You Do to Me']);
+  await p.click('.bonus-open:has-text("What You Do to Me")');
+  await p.waitForSelector('h1:text-is("43. What You Do to Me")');
+  assert.equal(await p.textContent('.bonus-tag'), '🎁 Bonus: you know these chords');
+  assert.doesNotMatch(await p.textContent('.goal'), /unlock/);
+  await p.goto(`${base}#/`);
+  assert.match(await p.textContent('.row.next'), /Have You Ever Seen The Rain/);
+  assert.match(await p.textContent('.path li:nth-child(42) .status'), /Bonus|Cleared/);
+  assert.match(await p.textContent('.path li:nth-child(18) .status'), /Locked/);
+  assert.ok(await p.evaluate(() => document.querySelector('.path').getBoundingClientRect().bottom <= document.querySelector('.bonus').getBoundingClientRect().top), 'bonus songs sit below the path');
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await p.click('.bonus a:has-text("Superlove")');
+  await p.waitForSelector('h1:text-is("42. Superlove")');
+  await p.close();
+});
+
 test('export then import restores progress, and a bad file changes nothing', async () => {
   await page.goto(`${base}#/`);
   await page.waitForSelector('.path');

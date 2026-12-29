@@ -15,12 +15,27 @@ export const songCleared = (progress, song) => isReady(song) && song.changes.eve
 export const songComplete = (progress, song) =>
   isReady(song) && song.changes.every((p) => isComplete(scoresFor(progress, ...p)));
 
-// A song opens once every song before it is cleared.
-export const isOpen = (progress, songs, song) =>
+// The path reaches a song once every song before it is cleared.
+const onPath = (progress, songs, song) =>
   isReady(song) && songs.every((s) => s.number >= song.number || songCleared(progress, s));
 
-// The newest open song, or the first unfinished one when there is nothing left to unlock.
+// A later song opens early, as a bonus, once cleared songs on the path have used all its chords.
+export function isBonus(progress, songs, song) {
+  if (!isReady(song) || onPath(progress, songs, song)) return false;
+  const met = new Set(songs.filter((s) => onPath(progress, songs, s) && songCleared(progress, s)).flatMap((s) => s.chords));
+  return song.chords.every((c) => met.has(c));
+}
+
+// Bonus songs that opened because this song taught their last missing chord.
+export function bonusFrom(progress, songs, song) {
+  const fresh = newChords(songs, song.number);
+  return songs.filter((s) => s.chords.some((c) => fresh.includes(c)) && isBonus(progress, songs, s));
+}
+
+export const isOpen = (progress, songs, song) => onPath(progress, songs, song) || isBonus(progress, songs, song);
+
+// The newest song on the path, or the first unfinished one when there is nothing left to unlock. Never a bonus.
 export function nextSong(progress, songs) {
-  const open = songs.filter((s) => isOpen(progress, songs, s));
+  const open = songs.filter((s) => onPath(progress, songs, s));
   return open.find((s) => !songCleared(progress, s)) ?? open.find((s) => !songComplete(progress, s));
 }

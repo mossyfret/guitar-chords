@@ -17,7 +17,7 @@ export function drillPairs(song) {
   return song.changes.flatMap((p) => (p.includes('F') ? [p, swap(p, 'F', 'Fmaj7')] : [p]));
 }
 
-export function drillScreen({ song, pair, progress, save, chordBox, unlocked, completed, extras, back, following }) {
+export function drillScreen({ song, pair, progress, save, chordBox, unlocked, bonus, completed, extras, back, following }) {
   const [a, b] = pair;
   const [A, B] = pair.map(short);
   const panel = h('section', { class: 'drill-panel' });
@@ -184,6 +184,7 @@ export function drillScreen({ song, pair, progress, save, chordBox, unlocked, co
       h('p', { class: 'big-face', role: 'status' }, face, h('span', {}, label)),
       news && h('p', { class: 'how news' }, news),
       opened && h('a', { class: 'link-button unlocked', href: `#/song/${opened.number}` }, `🔓 Unlocked: ${opened.title}`),
+      opened && bonus().map((s) => h('a', { class: 'link-button bonus-open', href: `#/song/${s.number}` }, `🎁 Bonus: ${s.title}`)),
       next?.main && h('a', { class: 'primary', href: next.href }, next.text),
       h('button', { class: next?.main ? 'wide' : 'primary', onclick: () => { stopDrill(); run(); } }, 'Go again'),
       tempoControl(progress.metronome, progress.drillMode === 'strum'),

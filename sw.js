@@ -1,5 +1,5 @@
 // Built by scripts/build-sw.js. Don't edit sw.js by hand.
-const CACHE = 'guitar-9c27888117d9';
+const CACHE = 'guitar-50f7c09dd207';
 const FILES = [
   "./",
   "manifest.webmanifest",

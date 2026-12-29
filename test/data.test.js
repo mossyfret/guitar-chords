@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { label, toSvguitar } from '../js/chords.js';
-import { isOpen, isReady, newChords, nextSong, songCleared, songComplete } from '../js/songs.js';
+import { bonusFrom, isBonus, isOpen, isReady, newChords, nextSong, songCleared, songComplete } from '../js/songs.js';
 import { parseProgress } from '../js/store.js';
 import { addScore, bestOf, isComplete, ratingFromCount, removeLastScore, scoresFor, streakOf, weakestPair } from '../js/scores.js';
 import { clickTimes, position } from '../js/sound.js';
@@ -166,6 +166,31 @@ test('sunglasses on every change unlock the next song', () => {
   assert.deepEqual([two, three].map((s) => isOpen(p, songs, s)), [true, false]);
   assert.equal(nextSong(p, songs), two);
   assert.equal(songComplete(p, one), false);
+});
+
+test('a later song opens early once its chords are known, and the path does not move', () => {
+  const p = { songs: {} };
+  const titles = (list) => list.map((s) => s.title);
+  const opened = {};
+  for (const s of songs) {
+    const before = songs.filter((x) => isBonus(p, songs, x));
+    rate(p, s.changes, 4);
+    opened[s.number] = titles(bonusFrom(p, songs, s));
+    const now = songs.filter((x) => isBonus(p, songs, x));
+    assert.deepEqual(titles(now.filter((x) => !before.includes(x))), opened[s.number], s.title);
+    const next = songs.find((x) => !songCleared(p, x));
+    if (next) assert.equal(nextSong(p, songs), next, 'the path carries on in order');
+    now.forEach((x) => assert.ok(isOpen(p, songs, x) && !newChords(songs, x.number).length, x.title));
+  }
+  assert.deepEqual([opened[1], opened[2]], [[], []]);
+  assert.ok(opened[7].includes('Anaheim'));
+  assert.ok(opened[8].includes('Actors'));
+  assert.deepEqual(opened[12], ['Superlove', 'What You Do to Me']);
+  // Rating a bonus song can't open anything by itself.
+  const q = { songs: {} };
+  rate(q, songs[41].changes, 5, 5, 5);
+  assert.equal(nextSong(q, songs), songs[0]);
+  assert.equal(songs.some((s) => isBonus(q, songs, s)), false);
 });
 
 test('three star-eyes in a row complete a change, and all changes complete the song', () => {

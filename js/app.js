@@ -2,7 +2,7 @@ import { drawChord, label } from './chords.js';
 import { h } from './dom.js';
 import { drillLink, drillPairs, drillScreen, stopDrill } from './drill.js';
 import { IN_A_ROW, bestOf, faceFor, isCleared, isComplete, scoresFor, streakOf, weakestPair } from './scores.js';
-import { isOpen, isReady, newChords, nextSong, songCleared, songComplete } from './songs.js';
+import { bonusFrom, isBonus, isOpen, isReady, newChords, nextSong, songCleared, songComplete } from './songs.js';
 import { goOffline } from './offline.js';
 import { isSixEight, strumGuide, tempoLine } from './strum.js';
 import { nextStep, planFor, playScreen, stopPlay, todayScreen } from './today.js';
@@ -50,10 +50,20 @@ function pathScreen() {
       h('p', { class: 'muted' }, `${done} of ${songs.length} songs complete`)),
     next && h('a', { class: 'primary', href: `#/song/${next.number}` },
       `Next: ${next.title}`),
-    h('p', { class: 'muted' }, 'Get 😎 on every change to unlock the next song. Get 🤩 three times in a row on every change to complete one.'),
+    h('p', { class: 'muted' }, 'Get 😎 on every change to unlock the next song. Get 🤩 three times in a row on every change to complete one. Once you know all of a later song’s chords, it opens early as a bonus, listed below the path.'),
     h('ol', { class: 'path' }, songs.map((s) => pathRow(s, s === next))),
+    bonusList(),
     backup(),
   ];
+}
+
+function bonusList() {
+  const bonus = songs.filter((s) => isBonus(progress, songs, s));
+  return bonus.length > 0 && h('section', { class: 'bonus' },
+    h('h2', {}, '🎁 Bonus songs'),
+    h('p', { class: 'muted' }, 'You know all the chords in these, so they opened early.'),
+    h('ul', {}, bonus.map((s) => h('li', {}, h('a', { href: `#/song/${s.number}` },
+      h('strong', {}, s.title), h('span', { class: 'muted' }, s.artist))))));
 }
 
 function pathRow(song, isNext) {
@@ -63,6 +73,7 @@ function pathRow(song, isNext) {
     : !open ? ['', '🔒 Locked']
       : songComplete(progress, song) ? ['done', '🤩 Complete']
         : songCleared(progress, song) ? ['cleared', '😎 Cleared']
+          : isBonus(progress, songs, song) ? ['learning', '🎁 Bonus']
           : started ? ['learning', 'Learning'] : ['', isNext ? 'Next' : ''];
   const body = [
     h('span', { class: 'num' }, String(song.number)),
@@ -125,6 +136,7 @@ function songScreen(song) {
       h('a', { class: 'back', href: '#/' }, '‹ Path'),
       h('h1', {}, `${song.number}. ${song.title}`),
       h('p', { class: 'muted' }, song.artist, song.style === 'fingerpicking' && ' · fingerpicking'),
+      isBonus(progress, songs, song) && h('p', { class: 'bonus-tag' }, '🎁 Bonus: you know these chords'),
       setUp(song)),
     h('section', {},
       h('h2', {}, 'Chord changes in this song'),
@@ -207,7 +219,7 @@ function goalText(song) {
     return `${full} of ${total} changes complete. Each one needs 🤩 three times in a row.`;
   }
   const cleared = song.changes.filter((p) => isCleared(progress, p)).length;
-  return `${cleared} of ${total} changes at 😎 or better.${isReady(following) ? ` Get them all to unlock ${following.title}.` : ''}`;
+  return `${cleared} of ${total} changes at 😎 or better.${following && isReady(following) && !isBonus(progress, songs, song) ? ` Get them all to unlock ${following.title}.` : ''}`;
 }
 
 function drillFor(song, names, inSession) {
@@ -226,6 +238,7 @@ function drillFor(song, names, inSession) {
       const next = nextSong(progress, songs);
       return songCleared(progress, song) && next?.number > song.number ? next : null;
     },
+    bonus: () => (songCleared(progress, song) ? bonusFrom(progress, songs, song) : []),
     completed: () => songComplete(progress, song),
     chordBox: (name) => {
       const box = h('div', { class: 'box' });
