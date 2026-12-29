@@ -101,12 +101,15 @@ test('every drawn chord box matches chords.json', async () => {
   }
 });
 
+// Bonus songs have no place number.
+const heading = (song) => (song.bonus ? song.title : `${song.number}. ${song.title}`);
+
 test('every song screen shows the right boxes, without sideways scrolling', async () => {
   for (const width of [390, 320, 844]) {
     await page.setViewportSize({ width, height: width === 844 ? 390 : 844 });
     for (const song of [null, ...songs.filter((s) => s.verified !== 'no')]) {
       await page.goto(base + (song ? `#/song/${song.number}` : '#/'));
-      await page.waitForSelector(song ? `h1:text-is(${JSON.stringify(`${song.number}. ${song.title}`)})` : '.path');
+      await page.waitForSelector(song ? `h1:text-is(${JSON.stringify(heading(song))})` : '.path');
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       assert.ok(overflow <= 0, `${song?.title ?? 'Path'} at ${width}: ${overflow}px`);
       if (!song) continue;
@@ -172,19 +175,23 @@ test('bonus songs open early, from the drill, the path and the song', async () =
     await p.click('.rating button:has-text("Cool")');
   }
   assert.match(await p.textContent('.unlocked'), /Have You Ever Seen The Rain/);
-  assert.deepEqual(await p.$$eval('.bonus-open', (els) => els.map((e) => e.textContent)), ['🎁 Bonus: Superlove', '🎁 Bonus: What You Do to Me']);
+  assert.deepEqual(await p.$$eval('.bonus-open', (els) => els.map((e) => e.textContent)), ['🎁 Bonus: Superlove', '🎁 Bonus: What You Do to Me', '🎁 Bonus: Back to Black', 'And 2 more on the path']);
   await p.click('.bonus-open:has-text("What You Do to Me")');
-  await p.waitForSelector('h1:text-is("43. What You Do to Me")');
+  await p.waitForSelector('h1:text-is("What You Do to Me")');
   assert.equal(await p.textContent('.bonus-tag'), '🎁 Bonus: you know these chords');
   assert.doesNotMatch(await p.textContent('.goal'), /unlock/);
   await p.goto(`${base}#/`);
   assert.match(await p.textContent('.row.next'), /Have You Ever Seen The Rain/);
-  assert.match(await p.textContent('.path li:nth-child(42) .status'), /Bonus|Cleared/);
-  assert.match(await p.textContent('.path li:nth-child(18) .status'), /Locked/);
-  assert.ok(await p.evaluate(() => document.querySelector('.path').getBoundingClientRect().bottom <= document.querySelector('.bonus').getBoundingClientRect().top), 'bonus songs sit below the path');
+  const rows = await p.$$eval('.path li', (els) => els.map((e) => [e.querySelector('strong').textContent, e.querySelector('.status').textContent]));
+  const at = rows.findIndex(([title]) => title === songs[11].title);
+  assert.deepEqual(rows.slice(at + 1, at + 7).map(([title]) => title),
+    ['Superlove', 'What You Do to Me', 'Back to Black', 'Pink Pony Club', 'Further', 'Have You Ever Seen The Rain']);
+  assert.equal(rows.find(([title]) => title === 'Superlove')[1], 'Open');
+  assert.equal(rows.find(([title]) => title === 'House of the Rising Sun')[1], 'Open early');
+  assert.match(rows.find(([title]) => title === 'Iris')[1], /Locked/);
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-  await p.click('.bonus a:has-text("Superlove")');
-  await p.waitForSelector('h1:text-is("42. Superlove")');
+  await p.click('.path a:has-text("Superlove")');
+  await p.waitForSelector('h1:text-is("Superlove")');
   await p.close();
 });
 
@@ -201,7 +208,7 @@ test('export then import restores progress, and a bad file changes nothing', asy
   await page.waitForSelector('text=Import failed');
   page.once('dialog', (d) => d.accept());
   await page.setInputFiles('input[type=file]', file);
-  await page.waitForSelector('.path li:nth-child(9) .cleared');
+  await page.waitForSelector('.path li:has(strong:text-is("No Woman No Cry")) .cleared');
 });
 
 test('the screen stays awake on a song, and only there', async () => {
@@ -406,9 +413,9 @@ test('the sound clock keeps real time', async () => {
 
 test('every change link opens a drill that fits the screen while running', async () => {
   const links = new Set();
-  for (const n of songs.map((s) => s.number)) {
-    await page.goto(`${base}#/song/${n}`);
-    await page.waitForSelector(`h1:has-text("${n}. ")`);
+  for (const song of songs) {
+    await page.goto(`${base}#/song/${song.number}`);
+    await page.waitForSelector(`h1:text-is(${JSON.stringify(heading(song))})`);
     (await page.$$eval('.changes a', (els) => els.map((e) => e.getAttribute('href')))).forEach((l) => links.add(l));
   }
   assert.ok(links.size > 150);

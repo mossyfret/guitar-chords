@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { label, toSvguitar } from '../js/chords.js';
-import { bonusFrom, isBonus, isOpen, isReady, newChords, nextSong, songCleared, songComplete } from '../js/songs.js';
+import { inOrder, isEarly, openedBy, taughtBy, isOpen, isReady, newChords, nextSong, songCleared, songComplete } from '../js/songs.js';
 import { parseProgress } from '../js/store.js';
 import { addScore, bestOf, isComplete, ratingFromCount, removeLastScore, scoresFor, streakOf, weakestPair } from '../js/scores.js';
 import { clickTimes, position } from '../js/sound.js';
@@ -87,8 +87,8 @@ test('fingerings are playable data: fretted strings have a finger, others do not
   }
 });
 
-test('43 songs in order, and every ready song has drawable chords, sources and real changes', () => {
-  assert.deepEqual(songs.map((s) => s.number), Array.from({ length: 43 }, (_, i) => i + 1));
+test('58 songs in order, and every ready song has drawable chords, sources and real changes', () => {
+  assert.deepEqual(songs.map((s) => s.number), Array.from({ length: 58 }, (_, i) => i + 1));
   for (const s of songs) {
     assert.ok(['yes', 'simplified', 'no'].includes(s.verified), s.title);
     if (!isReady(s)) continue;
@@ -142,15 +142,7 @@ test('new chords come from song order', () => {
       ['Bb'],
       ['Gm', 'Eb', 'Dm (barre)'],
       ['Bm7', 'Dsus2'],
-      [],
-      [],
-      [],
-      [],
-      [],
-      [],
-      [],
-      [],
-      []]);
+      ...songs.slice(34).map(() => [])]);
 });
 
 const rate = (progress, pairs, ...ratings) => pairs.forEach((p) => ratings.forEach((r) => addScore(progress, ...p, r)));
@@ -173,11 +165,11 @@ test('a later song opens early once its chords are known, and the path does not 
   const titles = (list) => list.map((s) => s.title);
   const opened = {};
   for (const s of songs) {
-    const before = songs.filter((x) => isBonus(p, songs, x));
+    const before = songs.filter((x) => isEarly(p, songs, x));
     rate(p, s.changes, 4);
-    opened[s.number] = titles(bonusFrom(p, songs, s));
-    const now = songs.filter((x) => isBonus(p, songs, x));
-    assert.deepEqual(titles(now.filter((x) => !before.includes(x))), opened[s.number], s.title);
+    opened[s.number] = titles(openedBy(p, songs, s));
+    const now = songs.filter((x) => isEarly(p, songs, x));
+    assert.deepEqual(titles(now.filter((x) => !before.includes(x))).sort(), opened[s.number].toSorted(), s.title);
     const next = songs.find((x) => !songCleared(p, x));
     if (next) assert.equal(nextSong(p, songs), next, 'the path carries on in order');
     now.forEach((x) => assert.ok(isOpen(p, songs, x) && !newChords(songs, x.number).length, x.title));
@@ -185,12 +177,21 @@ test('a later song opens early once its chords are known, and the path does not 
   assert.deepEqual([opened[1], opened[2]], [[], []]);
   assert.ok(opened[7].includes('Anaheim'));
   assert.ok(opened[8].includes('Actors'));
-  assert.deepEqual(opened[12], ['Superlove', 'What You Do to Me']);
+  assert.deepEqual(opened[12], ['Superlove', 'What You Do to Me', 'Back to Black', 'Pink Pony Club', 'Further']);
+  assert.deepEqual(songs.filter((s) => s.bonus).map((s) => s.number), songs.slice(34).map((s) => s.number));
+  // Each bonus sits after the song that opens it, and every song appears once.
+  const order = inOrder(songs);
+  assert.deepEqual([order.length, new Set(order).size], [songs.length, songs.length]);
+  assert.deepEqual(order.filter((s) => !s.bonus), songs.slice(0, 34));
+  for (const b of songs.slice(34)) {
+    assert.ok(opened[taughtBy(songs, b).number].includes(b.title), b.title);
+    assert.equal(order.slice(0, order.indexOf(b)).findLast((s) => !s.bonus), taughtBy(songs, b), b.title);
+  }
   // Rating a bonus song can't open anything by itself.
   const q = { songs: {} };
   rate(q, songs[41].changes, 5, 5, 5);
   assert.equal(nextSong(q, songs), songs[0]);
-  assert.equal(songs.some((s) => isBonus(q, songs, s)), false);
+  assert.equal(songs.some((s) => isEarly(q, songs, s)), false);
 });
 
 test('three star-eyes in a row complete a change, and all changes complete the song', () => {
@@ -323,11 +324,11 @@ test('today: works at every point on the path, and replaces a broken plan', () =
     p.today = { date: localDate(), at: 'x', weak: [null] };
     const plan = planFor(p, songs);
     // Songs that share every change with earlier ones are already complete.
-    assert.equal(plan.song, songs.find((x) => !songComplete(p, x))?.number ?? 43);
+    assert.equal(plan.song, songs.find((x) => !songComplete(p, x))?.number ?? 58);
     rate(p, s.changes, 5, 5, 5);
   }
   delete p.today;
-  assert.equal(planFor(p, songs).song, 43);
+  assert.equal(planFor(p, songs).song, 58);
 });
 
 test('backup reminder counts ratings since the last export', () => {

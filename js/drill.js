@@ -17,6 +17,8 @@ export function drillPairs(song) {
   return song.changes.flatMap((p) => (p.includes('F') ? [p, swap(p, 'F', 'Fmaj7')] : [p]));
 }
 
+const SHOWN = 3; // newly opened songs named on the result, so the buttons stay in reach
+
 export function drillScreen({ song, pair, progress, save, chordBox, unlocked, bonus, completed, extras, back, following }) {
   const [a, b] = pair;
   const [A, B] = pair.map(short);
@@ -175,6 +177,7 @@ export function drillScreen({ song, pair, progress, save, chordBox, unlocked, bo
     const { rating } = all.at(-1);
     const { face, label } = faceFor(rating);
     const opened = unlocked();
+    const extra = bonus();
     const next = following();
     const streak = streakOf(all);
     const news = completed() ? `${song.title} is complete!`
@@ -184,7 +187,8 @@ export function drillScreen({ song, pair, progress, save, chordBox, unlocked, bo
       h('p', { class: 'big-face', role: 'status' }, face, h('span', {}, label)),
       news && h('p', { class: 'how news' }, news),
       opened && h('a', { class: 'link-button unlocked', href: `#/song/${opened.number}` }, `🔓 Unlocked: ${opened.title}`),
-      opened && bonus().map((s) => h('a', { class: 'link-button bonus-open', href: `#/song/${s.number}` }, `🎁 Bonus: ${s.title}`)),
+      opened && extra.slice(0, SHOWN).map((s) => h('a', { class: 'link-button bonus-open', href: `#/song/${s.number}` }, `${s.bonus ? '🎁 Bonus' : 'Open early'}: ${s.title}`)),
+      opened && extra.length > SHOWN && h('a', { class: 'link-button bonus-open', href: '#/' }, `And ${extra.length - SHOWN} more on the path`),
       next?.main && h('a', { class: 'primary', href: next.href }, next.text),
       h('button', { class: next?.main ? 'wide' : 'primary', onclick: () => { stopDrill(); run(); } }, 'Go again'),
       tempoControl(progress.metronome, progress.drillMode === 'strum'),

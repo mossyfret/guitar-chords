@@ -1,10 +1,10 @@
 # Chord practice
 
-A static web app for working through 43 guitar songs in order. Plain HTML, CSS and JavaScript, with no build step.
+A static web app for working through 34 guitar songs in order, with 24 bonus songs along the way. Plain HTML, CSS and JavaScript, with no build step.
 
 ## How songs unlock
 
-A song opens when every change in the songs before it has been rated 😎 or better. A later song opens early, as a bonus, once cleared songs have used all its chords. Bonus songs never change what comes next on the path. The rules are in `js/songs.js`.
+A song opens when every change in the songs before it has been rated 😎 or better. Bonus songs sit straight after the path song that teaches the last chord they need, and open when that song is cleared. The app works out the place. Later path songs open early by the same rule. Neither changes what comes next on the path. The rules are in `js/songs.js`.
 
 ## Run it
 
@@ -42,6 +42,7 @@ Edit `data/songs.json`:
 | `strumBasis` | `chart` (timing published), `order` (strokes published, timing estimated) or `starter` (plain beats) |
 | `bpm` | Tempo of the recording, counted to match the strumming pattern |
 | `source` | Links to the charts checked |
+| `bonus` | `true` for a bonus song. Give it the next number and only chords the path already teaches |
 | `note`, `style` | Optional |
 
 Don't enter new chords. The app works them out from song order. Never add lyrics or copied tabs.
@@ -50,7 +51,7 @@ If a chord isn't in `data/chords.json`, add it to `scripts/build-chords.js` and 
 
 After any change to the app or its data, run `npm run build:sw`, then `npm test`. Phones with the app installed only pick up a change when `sw.js` changes.
 
-The tests expect exactly 43 songs and list the new chords for each one, so update `test/data.test.js` when you change the list.
+The tests expect exactly 58 songs and list the new chords for each one, so update `test/data.test.js` when you change the list.
 
 ## Host it free on GitHub Pages
 
