@@ -87,8 +87,8 @@ test('fingerings are playable data: fretted strings have a finger, others do not
   }
 });
 
-test('38 songs in order, and every ready song has drawable chords, sources and real changes', () => {
-  assert.deepEqual(songs.map((s) => s.number), Array.from({ length: 38 }, (_, i) => i + 1));
+test('41 songs in order, and every ready song has drawable chords, sources and real changes', () => {
+  assert.deepEqual(songs.map((s) => s.number), Array.from({ length: 41 }, (_, i) => i + 1));
   for (const s of songs) {
     assert.ok(['yes', 'simplified', 'no'].includes(s.verified), s.title);
     if (!isReady(s)) continue;
@@ -142,6 +142,9 @@ test('new chords come from song order', () => {
       ['Bb'],
       ['Gm', 'Eb', 'Dm (barre)'],
       ['Bm7', 'Dsus2'],
+      [],
+      [],
+      [],
       [],
       [],
       [],
@@ -293,11 +296,11 @@ test('today: works at every point on the path, and replaces a broken plan', () =
     p.today = { date: localDate(), at: 'x', weak: [null] };
     const plan = planFor(p, songs);
     // Songs that share every change with earlier ones are already complete.
-    assert.equal(plan.song, songs.find((x) => !songComplete(p, x))?.number ?? 38);
+    assert.equal(plan.song, songs.find((x) => !songComplete(p, x))?.number ?? 41);
     rate(p, s.changes, 5, 5, 5);
   }
   delete p.today;
-  assert.equal(planFor(p, songs).song, 38);
+  assert.equal(planFor(p, songs).song, 41);
 });
 
 test('backup reminder counts ratings since the last export', () => {
