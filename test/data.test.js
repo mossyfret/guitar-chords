@@ -8,6 +8,7 @@ import { addScore, bestOf, isComplete, ratingFromCount, removeLastScore, scoresF
 import { clickTimes, position } from '../js/sound.js';
 import { buildSw } from '../scripts/build-sw.js';
 import { localDate, nextStep, planFor, steps } from '../js/today.js';
+import { beatsPerBar, lengthText, timeline, whereAt } from '../js/together.js';
 import { unsaved } from '../js/store.js';
 import { noteValue, strumWords, timeSignature } from '../js/strum.js';
 
@@ -338,6 +339,32 @@ test('backup reminder counts ratings since the last export', () => {
   assert.equal(unsaved(p), 2);
   p.exportedAt = '2026-12-02T10:00:00.000Z';
   assert.equal(unsaved(p), 1);
+});
+
+test('chord order: whole bars, and only changes the song drills', () => {
+  const formed = songs.filter((s) => s.form);
+  assert.deepEqual(formed.map((s) => s.number), [1, 2, 3, 4, 5, 6, 7, 8]);
+  for (const s of formed) {
+    assert.ok(['chart', 'ear'].includes(s.form.basis), s.title);
+    const drilled = new Set(s.changes.map((p) => [...p].sort().join()));
+    for (const part of [...s.form.sections.map((x) => [x]), s.form.sections]) {
+      const beats = part.flatMap((x) => x.play).reduce((n, [, b]) => n + b, 0);
+      assert.equal(beats % beatsPerBar(s), 0, s.title);
+      const order = timeline(part, 2).map((x) => x.chord);
+      order.slice(1).forEach((c, i) => assert.ok(c === order[i] || drilled.has([c, order[i]].sort().join()), `${s.title}: ${order[i]} to ${c}`));
+    }
+    assert.deepEqual([...new Set(s.form.sections.flatMap((x) => x.play.map(([c]) => c)))].sort(), [...s.chords].sort(), s.title);
+  }
+});
+
+test('play-along: where you are, what is next and how long until it', () => {
+  const line = timeline(songs[0].form.sections, 2);
+  const at = (beat) => { const w = whereAt(line, beat); return [w.step.chord, w.next, w.beatsLeft]; };
+  assert.deepEqual([0, 7, 8, 23].map(at), [['A', 'E', 8], ['A', 'E', 1], ['E', 'D', 8], ['D', 'A', 1]]);
+  // The last A runs into the first A of the next round.
+  assert.deepEqual([24, 32, 39].map(at), [['A', 'E', 16], ['A', 'E', 8], ['A', 'E', 1]]);
+  assert.deepEqual(at(63), ['A', null, null]);
+  assert.deepEqual([8, 4, 2, 1].map((b) => lengthText(b, 4)), ['2 bars', '1 bar', '2 beats', '1 beat']);
 });
 
 test('sw.js is up to date (npm run build:sw)', () => {

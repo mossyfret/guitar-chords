@@ -28,6 +28,10 @@ export function parseProgress(text) {
   }
   if (data.drillMode !== undefined && !['strum', 'speed'].includes(data.drillMode)) throw new Error('Bad drill mode');
   if (data.exportedAt !== undefined && Number.isNaN(Date.parse(data.exportedAt))) throw new Error('Bad backup date');
+  const slow = data.together;
+  if (slow !== undefined && !(slow && typeof slow === 'object' && Object.values(slow).every((b) => b >= MIN_BPM && b <= MAX_BPM))) {
+    throw new Error('Bad play-along speed');
+  }
   const m = data.metronome;
   if (m && !(typeof m.on === 'boolean' && m.bpm >= MIN_BPM && m.bpm <= MAX_BPM)) throw new Error('Bad metronome setting');
   return data;

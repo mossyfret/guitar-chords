@@ -127,6 +127,19 @@ details[open] summary::before { content: '▾'; }
 .history { margin-top: 16px; }
 .best { display: flex; gap: 14px; align-items: baseline; font-size: 1.5rem; font-weight: 800; }
 .best .passed { font-size: 1.125rem; }
+.together-link { border-color: var(--accent); }
+.order { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 12px; padding: 0; }
+.order li { flex: 1 0 4.5rem; max-width: 9rem; padding: 6px 4px; text-align: center; background: var(--panel); border: 2px solid var(--line); border-radius: 8px; }
+.order li > * { display: block; }
+.order strong { font-size: 1.5rem; line-height: 1.2; }
+.order span { font-size: .9rem; }
+.order .now { background: var(--accent); border-color: var(--accent); color: #000; }
+h3 { margin: 12px 0 0; font-size: 1.0625rem; }
+h3:empty { display: none; }
+.slot-name { margin: 0 0 4px; text-align: center; font-weight: 700; color: var(--muted); }
+.together .picker { margin: 4px 0 10px; }
+.together .picker span { padding: 4px; text-align: center; font-size: .9375rem; }
+.together:is([data-phase=lead], [data-phase=run]) .strum-words { display: none; }
 @media (orientation: landscape) and (max-height: 500px) {
   .drill { grid-template-columns: 3fr 2fr; align-items: start; }
   .drill header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; }

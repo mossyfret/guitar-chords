@@ -43,6 +43,7 @@ Edit `data/songs.json`:
 | `bpm` | Tempo of the recording, counted to match the strumming pattern |
 | `source` | Links to the charts checked |
 | `bonus` | `true` for a bonus song. Give it the next number and only chords the path already teaches |
+| `form` | Optional chord order. `sections` hold `[chord, beats]` pairs, counted at the song's `bpm`. `basis` is `chart` (lengths published) or `ear` (lengths worked out) |
 | `note`, `style` | Optional |
 
 Don't enter new chords. The app works them out from song order. Never add lyrics or copied tabs.
@@ -81,6 +82,10 @@ After 60 seconds, rate it with one of five faces.
 - 🤩 three times in a row completes a change. Completing every change completes the song.
 
 Ratings belong to the change, so they count in every song that uses it.
+
+## Put it together
+
+Songs with a `form` show their chord order on the song screen. Once every change is 😎, a play-along opens with three steps: one strum a bar, the full pattern slowly, then song speed. It counts you into each change and never holds up the path.
 
 ## Your progress
 

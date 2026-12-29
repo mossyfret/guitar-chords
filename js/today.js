@@ -110,7 +110,7 @@ export function todayScreen({ progress, songs, plan }) {
 let cancel = () => {};
 export const stopPlay = () => { cancel(); cancel = () => {}; };
 
-export function playScreen({ song, plan, save, chordBoxes, extras }) {
+export function playScreen({ song, plan, save, chordBoxes, extras, order }) {
   const panel = h('section', { class: 'play-panel' });
   const finish = () => {
     stopPlay();
@@ -147,8 +147,9 @@ export function playScreen({ song, plan, save, chordBoxes, extras }) {
       h('h1', {}, song.title),
       extras),
     panel,
+    order,
     h('section', { class: 'grid', 'aria-label': 'Chords' }, chordBoxes),
     h('section', {}, h('h2', {}, 'Strumming pattern'), strumGuide(song.strum),
       tempoLine(song)),
-  ];
+  ].filter(Boolean);
 }

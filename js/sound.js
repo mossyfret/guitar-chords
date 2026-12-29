@@ -20,7 +20,8 @@ export function position(elapsed, bpm, beatsPerChord, slotsPerBeat = 2, slots = 
 
 // Schedules every sound up front on the audio clock, so slow frames can't shift the beat.
 // The first click on each new chord is higher, so you can hear the switch.
-export function playDrill({ leadIn, seconds, bpm, beatsPerChord }) {
+// `accents` lists the beats a chord starts on, when they aren't evenly spaced. `countIn` clicks lead up to the start.
+export function playDrill({ leadIn, seconds, bpm, beatsPerChord, accents, countIn = 0 }) {
   const Audio = globalThis.AudioContext;
   if (!Audio) return { stop() {}, elapsed: () => null };
   const ctx = new Audio();
@@ -38,8 +39,10 @@ export function playDrill({ leadIn, seconds, bpm, beatsPerChord }) {
   };
   beep(start, 1320, 0.25, 0.5);
   if (bpm) {
+    for (let i = 1; i <= countIn; i++) beep(start - (i * 60) / bpm, 880, 0.05, 0.4);
+    const high = (i) => (accents ? accents.has(i) : beatsPerChord > 1 && i % beatsPerChord === 0);
     clickTimes(bpm, seconds).forEach((t, i) => {
-      if (i) beep(start + t, beatsPerChord > 1 && i % beatsPerChord === 0 ? 1320 : 880, 0.05, 0.4);
+      if (i) beep(start + t, high(i) ? 1320 : 880, 0.05, 0.4);
     });
   }
   [0, 0.3, 0.6].forEach((gap) => beep(start + seconds + gap, 660, 0.25, 0.6));
@@ -47,5 +50,21 @@ export function playDrill({ leadIn, seconds, bpm, beatsPerChord }) {
     stop() { if (ctx.state !== 'closed') ctx.close(); },
     // Seconds since the start as heard, or null if sound isn't running.
     elapsed: () => (ctx.state === 'running' ? ctx.currentTime - start - (ctx.outputLatency || 0) : null),
+  };
+}
+
+// Reads the seconds since the start, below zero during the lead-in.
+export function soundClock(sound, leadIn) {
+  let startsAt = performance.now() + leadIn * 1000;
+  let synced = false;
+  return () => {
+    const elapsed = (performance.now() - startsAt) / 1000;
+    if (synced || elapsed <= -1) return elapsed;
+    // Sound starts a little late on some phones. Shift the picture to match it.
+    synced = true;
+    const heard = sound.elapsed();
+    if (heard === null || Math.abs(elapsed - heard) >= 1) return elapsed;
+    startsAt += (elapsed - heard) * 1000;
+    return heard;
   };
 }

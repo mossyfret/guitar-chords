@@ -1,7 +1,7 @@
 import { label as short } from './chords.js';
 import { h } from './dom.js';
 import { FACES, IN_A_ROW, TOP, addScore, bestOf, faceFor, isComplete, removeLastScore, scoresFor, streakOf, swap } from './scores.js';
-import { MAX_BPM, MIN_BPM, playDrill, position } from './sound.js';
+import { MAX_BPM, MIN_BPM, playDrill, position, soundClock } from './sound.js';
 import { slotsPerBeat, strumGuide } from './strum.js';
 
 const LEAD_IN = 5;
@@ -19,7 +19,7 @@ export function drillPairs(song) {
 
 const SHOWN = 3; // newly opened songs named on the result, so the buttons stay in reach
 
-export function drillScreen({ song, pair, progress, save, chordBox, unlocked, bonus, completed, extras, back, following }) {
+export function drillScreen({ song, pair, progress, save, chordBox, unlocked, bonus, together, completed, extras, back, following }) {
   const [a, b] = pair;
   const [A, B] = pair.map(short);
   const panel = h('section', { class: 'drill-panel' });
@@ -116,24 +116,14 @@ export function drillScreen({ song, pair, progress, save, chordBox, unlocked, bo
     const perBeat = slotsPerBeat(song.strum);
     const beatsPerChord = strum ? song.strum.length / perBeat : 1;
     const sound = playDrill({ leadIn: LEAD_IN, seconds: SECONDS, bpm, beatsPerChord });
-    let startsAt = performance.now() + LEAD_IN * 1000;
-    let synced = false;
+    const heardAt = soundClock(sound, LEAD_IN);
     const guide = strum && strumGuide(song.strum);
     const slots = guide ? [...guide.querySelectorAll('.strum > div')] : [];
     const cue = h('p', { class: 'cue' });
     const clock = h('p', { class: 'clock', role: 'timer' });
     const set = (el, text) => { if (el.textContent !== text) el.textContent = text; };
     const tick = () => {
-      let elapsed = (performance.now() - startsAt) / 1000;
-      if (!synced && elapsed > -1) {
-        // Sound starts a little late on some phones. Shift the picture to match it.
-        synced = true;
-        const heard = sound.elapsed();
-        if (heard !== null && Math.abs(elapsed - heard) < 1) {
-          startsAt += (elapsed - heard) * 1000;
-          elapsed = heard;
-        }
-      }
+      const elapsed = heardAt();
       if (elapsed >= SECONDS) {
         clearInterval(timer);
         cancel = sound.stop; // let the end beeps play out
@@ -186,6 +176,7 @@ export function drillScreen({ song, pair, progress, save, chordBox, unlocked, bo
     show('result',
       h('p', { class: 'big-face', role: 'status' }, face, h('span', {}, label)),
       news && h('p', { class: 'how news' }, news),
+      together() && h('a', { class: 'link-button together-link', href: together() }, `Put ${song.title} together`),
       opened && h('a', { class: 'link-button unlocked', href: `#/song/${opened.number}` }, `🔓 Unlocked: ${opened.title}`),
       opened && extra.slice(0, SHOWN).map((s) => h('a', { class: 'link-button bonus-open', href: `#/song/${s.number}` }, `${s.bonus ? '🎁 Bonus' : 'Open early'}: ${s.title}`)),
       opened && extra.length > SHOWN && h('a', { class: 'link-button bonus-open', href: '#/' }, `And ${extra.length - SHOWN} more on the path`),

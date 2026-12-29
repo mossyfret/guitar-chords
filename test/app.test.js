@@ -195,6 +195,63 @@ test('bonus songs open early, from the drill, the path and the song', async () =
   await p.close();
 });
 
+test('put it together: opens when cleared, follows the order and goes up in steps', async () => {
+  const p = await browser.newPage({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+  p.setDefaultTimeout(4000);
+  p.on('pageerror', (e) => errors.push(e.message));
+  await p.clock.install();
+  await p.addInitScript(() => { delete globalThis.AudioContext; });
+  await p.goto(`${base}#/song/1/together`);
+  await p.waitForSelector('h1:text-is("1. Chasing Cars")'); // not cleared yet, so the song opens instead
+  assert.deepEqual(await p.$$eval('.order li', (els) => els.map((e) => e.textContent)), ['A2 bars', 'E2 bars', 'D2 bars', 'A2 bars']);
+  assert.equal(await p.isVisible('.together-link'), false);
+  await p.evaluate((data) => { localStorage['guitar-practice'] = data; }, seed(9));
+  await p.goto(`${base}#/song/1`);
+  await p.reload();
+  await p.click('.together-link');
+  await p.waitForSelector('h1:text-is("Put it together")');
+  assert.equal(await p.textContent('.tempo output'), '60 bpm');
+  await p.click('.start');
+  const now = () => p.$$eval('.slot figure', (els) => els.map((e) => e.dataset.chord));
+  const cue = () => p.textContent('.cue');
+  assert.equal(await cue(), 'Get ready on A');
+  await p.clock.runFor(5500); // 3 seconds to settle, then a bar counted in
+  assert.equal(await cue(), 'A in 2');
+  await p.clock.runFor(2000);
+  assert.deepEqual([await now(), await cue()], [['A', 'E'], 'Play A']);
+  await p.clock.runFor(6000);
+  assert.deepEqual([await now(), await cue()], [['A', 'E'], 'E in 2']);
+  await p.clock.runFor(2000);
+  assert.deepEqual([await now(), await cue()], [['E', 'D'], 'Play E']);
+  assert.equal(await p.textContent('.order .now'), 'E2 bars');
+  await p.clock.fastForward(100000);
+  await p.click('.primary:text-is("Next: Full pattern")');
+  await p.click('.tempo button:text-is("Faster")');
+  assert.equal(await p.textContent('.tempo output'), '65 bpm');
+  await p.click('input[value="2"] + span');
+  assert.match(await p.textContent('.drill-panel'), /104 bpm/);
+  // Several parts, with the easier F until the real one is cleared.
+  await p.evaluate(() => { const d = JSON.parse(localStorage['guitar-practice']); d.scores['Em|Fmaj7'] = d.scores['Em|F']; delete d.scores['Em|F']; localStorage['guitar-practice'] = JSON.stringify(d); });
+  await p.reload();
+  for (const [width, height] of [[390, 844], [844, 390], [360, 640], [820, 1180]]) {
+    await p.setViewportSize({ width, height });
+    await p.goto(`${base}#/`);
+    await p.goto(`${base}#/song/8/together`);
+    await p.click('.picker span:text-is("Chorus")');
+    await p.click('input[name=step][value="1"] + span');
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await p.click('.start');
+    await p.clock.runFor(9000);
+    await p.evaluate(() => scrollTo(0, 0));
+    const [w, bottom] = await p.evaluate(() => [document.documentElement.scrollWidth, document.querySelector('.drill-panel .order').getBoundingClientRect().bottom]);
+    assert.ok(w <= width && bottom <= height, `${width}x${height}: width ${w}, order ends ${bottom}`);
+    await p.click('text=Stop');
+  }
+  await p.click('.picker span:text-is("Bridge")');
+  assert.ok((await p.$$eval('.order strong', (els) => els.map((e) => e.textContent))).includes('Fmaj7'));
+  await p.close();
+});
+
 test('export then import restores progress, and a bad file changes nothing', async () => {
   await page.goto(`${base}#/`);
   await page.waitForSelector('.path');

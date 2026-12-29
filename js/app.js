@@ -1,10 +1,11 @@
 import { drawChord, label } from './chords.js';
 import { h } from './dom.js';
 import { drillLink, drillPairs, drillScreen, stopDrill } from './drill.js';
-import { IN_A_ROW, bestOf, faceFor, isCleared, isComplete, scoresFor, streakOf, weakestPair } from './scores.js';
+import { IN_A_ROW, UNLOCK, bestOf, faceFor, isCleared, isComplete, scoresFor, streakOf, weakestPair } from './scores.js';
 import { inOrder, isEarly, isOpen, isReady, newChords, nextSong, openedBy, songCleared, songComplete } from './songs.js';
 import { goOffline } from './offline.js';
 import { isSixEight, strumGuide, tempoLine } from './strum.js';
+import { orderGuide, stopTogether, togetherLink, togetherScreen } from './together.js';
 import { nextStep, planFor, playScreen, stopPlay, todayScreen } from './today.js';
 import { keepAwake } from './wake.js';
 import { load, parseProgress, save, unsaved } from './store.js';
@@ -138,6 +139,7 @@ function songScreen(song) {
     h('section', { class: 'grid', 'aria-label': 'Chords' }, songCards(song)),
     h('a', { class: 'primary', href: drillLink(song, weakest) }, `Drill ${weakest.map(label).join(' ↔ ')}`),
     howToRead(),
+    together(song),
     strumming(song),
     song.note && h('p', { class: 'note' },
       song.verified === 'simplified' && h('strong', {}, 'Simplified. '), song.note),
@@ -150,6 +152,30 @@ function songScreen(song) {
       prev && h('a', { href: `#/song/${prev.number}` }, `‹ ${prev.title}`),
       next && isOpen(progress, songs, next) && h('a', { href: `#/song/${next.number}` }, `${next.title} ›`)),
   ];
+}
+
+// The chord order is always there to read. The play-along opens once every change is cleared.
+const canPlayThrough = (song) => Boolean(song.form) && songCleared(progress, song);
+
+function together(song) {
+  return song.form && h('section', {},
+    h('h2', {}, 'Put it together'),
+    canPlayThrough(song)
+      ? h('a', { class: 'link-button together-link', href: togetherLink(song) }, 'Play it through')
+      : h('p', { class: 'muted' }, 'Get 😎 on every change to open the play-along.'),
+    orderGuide(song));
+}
+
+function chordFigure(name) {
+  const box = h('div', { class: 'box' });
+  drawChord(box, chords[name]);
+  return h('figure', { 'data-chord': name }, h('figcaption', {}, label(name)), box);
+}
+
+function playThrough(song) {
+  // Until every change with the real F is cleared, show the easier shape.
+  const easyF = song.changes.some((p) => p.includes('F') && (bestOf(scoresFor(progress, ...p)) ?? 0) < UNLOCK);
+  return togetherScreen({ song, progress, save: () => save(progress), chordBox: chordFigure, extras: setUp(song), easyF });
 }
 
 function songCards(song) {
@@ -233,11 +259,8 @@ function drillFor(song, names, inSession) {
     },
     bonus: () => (songCleared(progress, song) ? openedBy(progress, songs, song) : []),
     completed: () => songComplete(progress, song),
-    chordBox: (name) => {
-      const box = h('div', { class: 'box' });
-      drawChord(box, chords[name]);
-      return h('figure', { 'data-chord': name }, h('figcaption', {}, label(name)), box);
-    },
+    together: () => (canPlayThrough(song) ? togetherLink(song) : null),
+    chordBox: chordFigure,
   });
 }
 
@@ -264,13 +287,15 @@ function enlarge(name) {
 function render() {
   document.querySelector('dialog')?.close();
   stopDrill();
+  stopTogether();
   stopPlay();
   const session = location.hash.match(/^#\/today(\/play)?$/);
   if (session) return renderToday(Boolean(session[1]));
   const [, number, first, second, inSession] = location.hash
-    .match(/^#\/song\/(\d+)(?:\/drill\/([^/]+)\/([^/]+?)(\/today)?)?$/) ?? [];
+    .match(/^#\/song\/(\d+)(?:\/together|\/drill\/([^/]+)\/([^/]+?)(\/today)?)?$/) ?? [];
   const song = songs.find((s) => s.number === Number(number) && isOpen(progress, songs, s));
-  const drill = song && first && drillFor(song, [first, second], Boolean(inSession));
+  const whole = /^#\/song\/\d+\/together$/.test(location.hash);
+  const drill = whole ? song && canPlayThrough(song) && playThrough(song) : song && first && drillFor(song, [first, second], Boolean(inSession));
   app.replaceChildren(...(drill ? [drill] : song ? songScreen(song) : pathScreen()).filter(Boolean));
   keepAwake(Boolean(song));
   document.title = song ? `${song.title} · Chord practice` : 'Chord practice';
@@ -281,7 +306,7 @@ function renderToday(playing) {
   save(progress);
   const song = songs.find((s) => s.number === plan.song);
   app.replaceChildren(...(playing
-    ? playScreen({ song, plan, save: () => save(progress), chordBoxes: songCards(song), extras: setUp(song) })
+    ? playScreen({ song, plan, save: () => save(progress), chordBoxes: songCards(song), extras: setUp(song), order: together(song) })
     : [tabs('Today'), nag(), ...todayScreen({ progress, songs, plan })]).filter(Boolean));
   keepAwake(playing);
   document.title = 'Today · Chord practice';
